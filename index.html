@@ -753,7 +753,7 @@ function vecStats(){
 
 /* ---------- library card: a photo of a worn card, with the live vector readings written on it by hand ---------- */
 // left column: how many pixels that spot is pushed per step. right column: the direction, in degrees
-const LINES=[149,209,271,333,396,458],CARD={img:null,tint:null,key:"",cells:Array.from({length:LINES.length*2},()=>({s:"",seed:1,at:0,beat:0,shift:0}))};
+const LINES=[149,209,271,333,396,458],CARD={img:null,tint:null,key:"",cells:Array.from({length:LINES.length*2},()=>({s:"",seed:1,at:0,done:0,hold:0,pen:[]}))};
 {const c=JSON.parse(src("cardart")),i=new Image();i.onload=()=>{CARD.img=i;markT=0};i.src=c.photo;
  const f=new FontFace("Card Hand","url("+c.hand+")");f.load().then(()=>{document.fonts.add(f);markT=0},()=>{})}
 function tintCard(){ // tint the photo: cream in the light, tea brown in the stains, the picture's black in the ink
@@ -771,22 +771,37 @@ function tintCard(){ // tint the photo: cream in the light, tea brown in the sta
   for(let i=0;i<420;i++){const X=r()*W0,Y=r()*H0,a=r()*6.3,L=7+r()*26,k=(r()-.5)*1.5;x.strokeStyle=r()<.55?P.cBlk:"#fff";x.globalAlpha=.05+r()*.16;x.lineWidth=.7+r()*1.1;
     x.beginPath();x.moveTo(X,Y);x.quadraticCurveTo(X+Math.cos(a)*L*.5,Y+Math.sin(a)*L*.5,X+Math.cos(a+k)*L,Y+Math.sin(a+k)*L);x.stroke()}
   x.globalAlpha=1;x.globalCompositeOperation="source-over"}
-function write(x,t,X,Y,size,seed,shown){ // no two characters sit quite the same way
-  const r=rng(seed);x.save();x.translate(X+(r()-.5)*14,Y-7+(r()-.5)*7);x.rotate((r()-.5)*.07);const base=size*(.92+r()*.16);
-  for(let i=0;i<t.length;i++){const k=1+(r()-.5)*.14,ro=(r()-.5)*.13,dy=(r()-.5)*4,al=.78+r()*.2;x.font=base*k+'px "Card Hand",cursive';const w=x.measureText(t[i]).width;
-    if(i<shown){x.save();x.translate(0,dy);x.rotate(ro);x.globalAlpha=al;x.fillText(t[i],0,0);x.restore()}x.translate(w*(.93+r()*.08),0)}
+// the pen's route through each character, in tenths of the letter size, measured from this handwriting; "|" lifts the pen
+const PEN={"0":"4 6.3 3 6 2 4.8 1 3.6 .2 2.2 .7 1.4 1.7 1.2 3 1.9 4 3 4.6 4.4 4.9 5.4 4.2 6.3","1":"3.4 6.6 2.5 4.6 1.5 3 .2 .9","2":"2.2 4.8 3.2 5.9 4.3 6.3 5.4 6 5.2 4.8 4.4 3.2 3.5 2.5 2 1.8 .3 1.1 -.5 1.3 -.4 1.9 .5 2.4 2 2.6 3.3 2.6 4.2 1.8 4.3 1",
+  "3":"1.5 5.7 3 6 4.7 6.2 4.4 5.3 3.8 4.6 1.6 4.4 3.6 4.3 4.4 3.4 4.2 2.3 3.2 1.6 1.8 1.3 .6 1.7 -.1 2.4","4":"2.3 5.2 1.5 4.2 .1 2.6 1.4 3.7 2.8 3.6 4.2 3.2 6.1 3.1|5.7 7 4.6 5 3.7 3.3 2.6 .7","5":"6.1 6.7 4.5 5.6 3.2 5.4 2 3.8 3.5 4.4 4.3 3.9 4.3 2.6 3.6 1.4 2.2 .9 .6 1.5 -.7 2.2 -.4 2.9 1 2.2 2.4 1.5",
+  "6":"3.6 6.7 2.2 5.4 .9 3.8 .3 2.3 .7 1.2 1.8 .9 3.2 1.4 4.1 2.6 3.6 3.3 2.6 2.9 1.9 1.7","7":"1.3 6.1 2.8 5.9 4.4 6.2 3.8 5 2.5 3.2 1.5 1.8 1 1","8":"5.4 6.4 4.6 5.5 3 4.1 1.3 2.7 0 2.1 -.2 1.3 .8 .7 1.8 1 2 2.6 2.2 4.2 1.9 5.6 2.4 6.6 3.6 6.5 4.5 6 4.8 5.6",
+  "9":"4.4 6.2 3.6 6.6 2 5.6 .8 4.2 .8 3.4 2.2 3.5 3.6 4.6 4.3 6 3.6 4.4 3 3 2.4 1.8 2.1 .6",".":".2 .9 .2 -.2","\u00b0":"2.3 6.6 1.2 5.5 .9 4.5 1.8 4.3 2.8 5.4 2.8 6.4 2.3 6.7"};
+for(const k in PEN){const lines=PEN[k].split("|").map(l=>{const n=l.split(" ").map(Number),p=[];for(let i=0;i<n.length;i+=2)p.push([n[i],n[i+1]]);return p});let len=0;
+  for(const l of lines)for(let i=1;i<l.length;i++)len+=Math.hypot(l[i][0]-l[i-1][0],l[i][1]-l[i-1][1]);PEN[k]={lines,len}}
+const nib=document.createElement("canvas");nib.width=nib.height=112;
+function inkPart(x,ch,base,part){ // the letter itself, uncovered only as far as the pen has travelled
+  const c=nib.getContext("2d"),e=96;c.globalCompositeOperation="source-over";c.clearRect(0,0,112,112);c.setTransform(1,0,0,1,18,90);c.font=e+'px "Card Hand",cursive';c.fillStyle=P.cBlk;c.fillText(ch,0,0);
+  c.globalCompositeOperation="destination-in";c.lineWidth=e*.125;c.lineCap=c.lineJoin="round";c.beginPath();let left=PEN[ch].len*part;
+  for(const l of PEN[ch].lines){if(left<=0)break;c.moveTo(l[0][0]*e/10,-l[0][1]*e/10);for(let i=1;i<l.length&&left>0;i++){const d=Math.hypot(l[i][0]-l[i-1][0],l[i][1]-l[i-1][1]),f=Math.min(1,left/d);c.lineTo((l[i-1][0]+(l[i][0]-l[i-1][0])*f)*e/10,-(l[i-1][1]+(l[i][1]-l[i-1][1])*f)*e/10);left-=d}}
+  c.stroke();c.setTransform(1,0,0,1,0,0);const k=base/e;x.drawImage(nib,-18*k,-90*k,112*k,112*k)}
+function write(x,q,X,Y,size,now){ // no two characters sit quite the same way
+  const r=rng(q.seed),t=q.s;x.save();x.translate(X+(r()-.5)*14,Y-7+(r()-.5)*7);x.rotate((r()-.5)*.07);const base=size*(.92+r()*.16);
+  for(let i=0;i<t.length;i++){const k=1+(r()-.5)*.14,ro=(r()-.5)*.13,dy=(r()-.5)*4,al=.78+r()*.2,part=(now-q.pen[i][0])/q.pen[i][1];x.font=base*k+'px "Card Hand",cursive';const w=x.measureText(t[i]).width;
+    if(part>0){x.save();x.translate(0,dy);x.rotate(ro);x.globalAlpha=al;if(part>=1)x.fillText(t[i],0,0);else inkPart(x,t[i],base*k,part);x.restore()}x.translate(w*(.93+r()*.08),0)}
   x.restore()}
 function drawCard(x,w,h,u,st){
   if(!CARD.img)return;tintCard();const now=performance.now();
-  // all twelve numbers keep their own time: each has a private tempo that it drops every few seconds, plus stumbles, bursts and blinks
-  CARD.cells.forEach((c,n)=>{if(now<c.at)return;const v=st.all[n>>1],R=Math.random;
-    if(now>c.shift){c.beat=70+Math.pow(R(),2)*900;c.shift=now+600+R()*3200}
-    if(c.s&&R()<.16){c.s="";c.at=now+40+R()*130;return}
+  // up to three pens at work, never two on one line; every number waits, gets rubbed out and is written again in its own time
+  const R=Math.random,cs=CARD.cells,busy=c=>c.s&&now<c.done;let pens=cs.filter(busy).length;
+  for(const n of cs.map((_,n)=>n).sort(()=>R()-.5)){const c=cs[n],v=st.all[n>>1];
+    if(c.s&&now>c.hold){c.s="";c.at=now+60+R()*R()*700}
+    if(c.s||now<c.at||pens>=3||busy(cs[n^1]))continue;
     c.s=n%2?(v&&v.m>.05?Math.round((Math.atan2(-v.y,v.x)*180/Math.PI+360)%360):0)+"\u00b0":(v?v.m/S:0).toFixed(1);c.seed=Math.floor(R()*1e6);
-    c.at=now+(R()<.22?45+R()*60:c.beat*(.35+R()*1.5))});
+    const pace=13+R()*15;let t=now;c.pen=[...c.s].map(ch=>{const d=60+PEN[ch].len*pace*(.8+R()*.4),p=[t,d];t+=d+40+R()*90+(R()<.15?120+R()*260:0);return p});
+    c.done=t;c.hold=t+900+R()*R()*7000;pens++}
   const i=CARD.tint,k=250*u/i.height*P.cardS/100,m=(12+14*P.cardS/100)*u;x.save();x.translate(w-m-i.width*k/2,h-m-i.height*k/2);x.rotate(-.045);x.scale(k,k);x.translate(-i.width/2,-i.height/2);x.imageSmoothingQuality="high";
   x.shadowColor="rgba(0,0,0,.55)";x.shadowBlur=9*u*P.cardS/100;x.shadowOffsetX=2.5*u*P.cardS/100;x.shadowOffsetY=4*u*P.cardS/100;x.drawImage(i,0,0);x.shadowColor="transparent";x.globalCompositeOperation="multiply";x.fillStyle=P.cBlk;x.textAlign="left";x.textBaseline="alphabetic";
-  CARD.cells.forEach((c,n)=>write(x,c.s,n%2?262:44,LINES[n>>1],47,c.seed,9));
+  CARD.cells.forEach((c,n)=>{if(c.s)write(x,c,n%2?262:44,LINES[n>>1],47,now)});
   x.restore();
 }
 
@@ -836,7 +851,7 @@ function frame(now){
   if(!n&&!layDirty)return;
   while(n-->0)step();
   layDirty=false;
-  if(now-markT>(P.card?55:120)){readVec();drawMarks(W,H);markT=now}
+  if(now-markT>(P.card?40:120)){readVec();drawMarks(W,H);markT=now}
   if(now-sleepT>2000){sleepUnused();sleepT=now}
   show();
 }
