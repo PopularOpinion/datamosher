@@ -9,7 +9,7 @@
 <style>
 :root{color-scheme:dark;--bg:#101213;--panel:#17191a;--ink:#ffecd4;--mute:#a39a8c;--line:#4a4740;--red:#ff1408;--yel:#f7c600}
 *{box-sizing:border-box;min-width:0}
-html,body{height:100%;margin:0}
+html,body{height:100%;margin:0;overscroll-behavior:none}
 body{background:var(--bg);color:var(--ink);font:13px/1.4 "Martian Mono",ui-monospace,Menlo,Consolas,monospace;font-stretch:75%;display:flex}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 #panel{width:340px;flex:none;background:var(--panel);border-right:1.5px solid var(--line);overflow-y:auto;padding:0 16px 48px}
@@ -67,7 +67,7 @@ input[type=color]{width:100%;height:32px;padding:0;border:1.5px solid var(--line
 #takeBar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;align-content:center;flex:1}
 #takeBar strong,#takeBar .hint{width:100%;margin:0}#takeTime{color:var(--mute);width:100%}
 #take.big{position:absolute;inset:0;height:auto;padding:20px;background:var(--bg);flex-direction:column;border:0;z-index:3}
-#take.big #takeVid{flex:1;height:auto;width:100%;max-width:100%}#take.big #takeBar{flex:none;justify-content:center;text-align:center}
+#take.big{justify-content:center}#take.big #takeVid{flex:none;max-width:none;min-height:0}#take.big #takeBar{flex:none;justify-content:center;text-align:center}
 #fatal{position:absolute;inset:0;display:none;align-items:center;justify-content:center;padding:30px;text-align:center;background:var(--bg)}
 @media (max-width:760px){
   body{flex-direction:column}
@@ -483,7 +483,10 @@ function sizeGrid(){
   for(const k of ["e0","e1","vec"]){B[k]=target(gw,gh,gl.NEAREST);gl.clearColor(128/255,0,128/255,0);gl.clear(gl.COLOR_BUFFER_BIT)}
   if(rb.sync){gl.deleteSync(rb.sync);rb.sync=null}rb.data=null;
 }
-function fit(){const st=$("stage"),p=innerWidth<=760?16:40,tk=$("take"),used=tk.hidden||tk.classList.contains("big")?0:tk.offsetHeight+16,k=Math.min((st.clientWidth-p)/W,(st.clientHeight-p-used)/H);view.style.width=Math.max(40,Math.floor(W*k))+"px";view.style.height=Math.max(40,Math.floor(H*k))+"px"}
+function fit(){
+  // full size: as large as the live screen, always whole, with its buttons in reach below
+  const bt=$("take"),bv=$("takeVid");if(bt.classList.contains("big")){const sg=$("stage"),pd=innerWidth<=760?16:40,vw=bv.videoWidth||W,vh=bv.videoHeight||H,z=Math.min((sg.clientWidth-pd)/vw,(sg.clientHeight-pd-$("takeBar").offsetHeight-16)/vh);bv.style.width=Math.floor(vw*z)+"px";bv.style.height=Math.floor(vh*z)+"px"}else bv.style.width=bv.style.height="";
+  const st=$("stage"),p=innerWidth<=760?16:40,tk=$("take"),used=tk.hidden||tk.classList.contains("big")?0:tk.offsetHeight+16,k=Math.min((st.clientWidth-p)/W,(st.clientHeight-p-used)/H);view.style.width=Math.max(40,Math.floor(W*k))+"px";view.style.height=Math.max(40,Math.floor(H*k))+"px"}
 addEventListener("resize",fit);
 new ResizeObserver(fit).observe($("stage"));
 
@@ -1000,19 +1003,21 @@ const tv=$("takeVid");let take=null;
 const clock=t=>Math.floor(t/60)+":"+pad(Math.floor(t%60),2);
 function takeUI(){const on=!tv.paused;$("takePlay").textContent=on?"Pause":"Play";if(A.gain)A.gain.gain.value=on?0:$("vol").value/100;
   $("takeTime").textContent=isFinite(tv.duration)?clock(tv.currentTime)+" / "+clock(tv.duration):""}
-function showTake(blob,name){if(take)URL.revokeObjectURL(take.url);take={blob,name,url:URL.createObjectURL(blob)};$("take").hidden=false;tv.src=take.url;tv.load();fit()}
+function showTake(blob,name){if(take)URL.revokeObjectURL(take.url);take={blob,name,url:URL.createObjectURL(blob)};keepSmall=false;$("take").hidden=false;tv.src=take.url;tv.load();fit()}
 // some recordings carry no length until the player has looked for the end
-tv.addEventListener("loadedmetadata",()=>{if(!isFinite(tv.duration)){tv.addEventListener("timeupdate",()=>{tv.currentTime=0},{once:true});tv.currentTime=1e7}takeUI()});
+tv.addEventListener("loadedmetadata",()=>{fit();if(!isFinite(tv.duration)){tv.addEventListener("timeupdate",()=>{tv.currentTime=0},{once:true});tv.currentTime=1e7}takeUI()});
 for(const n of ["play","pause","timeupdate","durationchange"])tv.addEventListener(n,takeUI);
-function takeToggle(){if(!take)return;if(tv.paused)tv.play().catch(()=>{});else tv.pause()}
+// watching happens at the live screen's size; pressing Small or Escape keeps this one small
+let keepSmall=false;
+function takeToggle(){if(!take)return;if(tv.paused){if(!keepSmall)takeBig(true);tv.play().catch(()=>{})}else tv.pause()}
 function takeBig(b){$("take").classList.toggle("big",b);$("takeBig").textContent=b?"Small":"Full size";fit()}
 $("takePlay").onclick=tv.onclick=takeToggle;
-$("takeBig").onclick=()=>takeBig(!$("take").classList.contains("big"));
+$("takeBig").onclick=()=>{const b=!$("take").classList.contains("big");keepSmall=!b;takeBig(b)};
 $("takeSave").onclick=()=>{if(take)save(take.blob,take.name,recSay,true)};
 $("takeX").onclick=()=>{tv.pause();takeBig(false);$("take").hidden=true;tv.removeAttribute("src");tv.load();if(take)URL.revokeObjectURL(take.url);take=null;takeUI();fit()};
 // space belongs to the recording once there is one; Enter still presses buttons
 for(const n of ["keydown","keyup"])addEventListener(n,e=>{
-  if(e.key==="Escape"&&n==="keydown"&&take)takeBig(false);
+  if(e.key==="Escape"&&n==="keydown"&&take){keepSmall=true;takeBig(false)}
   if(e.key!==" "||!take||rec||/SELECT|TEXTAREA|LABEL/.test(e.target.tagName))return;
   e.preventDefault();e.stopPropagation();if(n==="keydown"&&!e.repeat)takeToggle()},true);
 let rec=null,recTimer=0;
@@ -1028,7 +1033,7 @@ $("rec").onclick=()=>{
     mr.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
     mr.onstop=()=>{rec=null;s.getVideoTracks().forEach(t=>t.stop());const mp4=/mp4/.test(mr.mimeType||mime);if(!chunks.length){recSay("Nothing was recorded.");return}const b=new Blob(chunks,{type:mp4?"video/mp4":"video/webm"}),n="datamosh-"+Date.now()+(mp4?".mp4":".webm");showTake(b,n);save(b,n,recSay,true)};
     mr.start(500)}catch(e){recSay("Recording failed to start.");return}
-  tv.pause();rec={mr,t0:Date.now()};$("rec").textContent="Stop";$("rec").classList.add("on");view.classList.add("rec");
+  tv.pause();takeBig(false);rec={mr,t0:Date.now()};$("rec").textContent="Stop";$("rec").classList.add("on");view.classList.add("rec");
   recTimer=setInterval(()=>{const t=Math.floor((Date.now()-rec.t0)/1000);recSay("Recording "+Math.floor(t/60)+":"+pad(t%60,2)+" at "+W+" x "+H+(!snd?", sound off":sounding()?" with sound":", no sound playing yet"))},250);
 };
 
@@ -1134,6 +1139,7 @@ async function restoreFolder(){
   else{$("reBtn").style.display="";$("reBtn").textContent="Reconnect "+(h.name||"folder");if(sp)$("folderMsg").textContent=pool.length+" of "+sp.total+" photos from "+folderName+" are saved here. Reconnect to use them all."}
 }
 $("forget").onclick=async()=>{forgetting=true;clearTimeout(saveT);try{localStorage.removeItem(LS);localStorage.removeItem(LSD)}catch(e){}await kv("readwrite",o=>o.clear()).catch(()=>{});location.reload()};
+addEventListener("beforeunload",e=>{if(rec)e.preventDefault()});
 let ready=false;setInterval(()=>{if(ready)saveControls()},1000);addEventListener("pagehide",()=>{if(ready)saveControls()});
 
 /* ---------- start ---------- */
