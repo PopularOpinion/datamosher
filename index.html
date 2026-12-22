@@ -194,6 +194,8 @@ input[type=color]{width:100%;height:32px;padding:0;border:1.5px solid var(--line
 
   <h2>09 / Still</h2>
   <div class="row"><label for="expK">Size</label><select id="expK"><option value="1">1x</option><option value="2" selected>2x</option><option value="3">3x</option></select></div>
+  <div class="row"><button id="stillDir" style="display:none">Choose image folder</button></div>
+  <p class="hint" id="stillMsg" style="display:none">Grabbed images and saved PNGs go to your downloads until you choose a folder.</p>
   <div class="row"><button class="primary" id="export">Save PNG</button><button id="reset">Reset all</button></div>
   <h2>10 / My defaults</h2>
   <div class="row"><button class="primary" id="saveDef">Save current settings as my defaults</button></div>
@@ -207,7 +209,7 @@ input[type=color]{width:100%;height:32px;padding:0;border:1.5px solid var(--line
   <div id="take" hidden><video id="takeVid" playsinline loop preload="auto"></video>
     <div id="takeBar"><strong id="takeName">Last recording</strong><span id="takeTime"></span>
       <input type="range" id="takeSeek" min="0" max="1000" value="0" aria-label="Position in the recording">
-      <button id="takePlay" class="primary">Play</button><button id="takeBig">Full size</button><button id="takeSave">Save as</button><button id="takeX">Close</button>
+      <button id="takePlay" class="primary">Play</button><button id="takeBig">Full size</button><button id="takeGrab" title="Key: G">Grab image</button><button id="takeSave">Save as</button><button id="takeX">Close</button>
       <span class="hint" id="takeWhere">Space plays and pauses.</span></div></div>
   <div id="fatal"></div></div>
 <div id="saveBox"><img id="saveImg" alt="Exported image"><video id="saveVid" controls playsinline loop></video><div id="saveTxt"></div><button id="saveClose">Close</button></div>
@@ -328,7 +330,7 @@ view.addEventListener("webglcontextlost",e=>{e.preventDefault();fatal("The graph
 
 /* ---------- parameters ---------- */
 const DEF={type:"bleed",follow:85,hold:22,tail:41,blockP:4,speed:30,chaos:22,ghost:16,heal:0.5,auto:7,
-  swirl:-3,push:3,pang:180,burst:3,drip:0,
+  swirl:-3,push:3,pang:180,burst:0,drip:0,
   cx:67,cy:58,vsize:37,pull:47,flats:1,clean:1,tilt:50,ink:40,seed:11,card:1,cardS:60,rulers:0,vlines:0,mouth:1,mFrom:"both",mWhen:"voice",mFade:0.75,hat:45,rev:3,mShape:38,mEvery:2,mSize:200,mX:9,mY:4,
   tone:"0",con:170,bri:-2,grain:38,gBg:0,cRed:"#ff1408",cYel:"#f7c600",cBlk:"#101213",cWht:"#ffecd4",cCard:"#ffeab8",aspect:"16:9",size:"1280"};
 let P=Object.assign({},DEF),mine=null;
@@ -345,8 +347,8 @@ const TYPES={
 // key, label, min, max, step, unit, useful random range
 const G={
  gVec:[["follow","Clip motion",0,500,5,"%",[40,320]],["hold","Repeat each motion",0,120,1," fr",[0,70]],["tail","Motion lingers",0,98,1,"%",[0,95]],["blockP","Block size",1,7,1," px",[3,5]],["speed","Mosh speed",4,60,1," /s"],["chaos","Vector chaos",0,100,1,"%",[0,45]],["ghost","Ghost of motion clip",0,100,1,"%",[0,40]],["heal","Blocks healing",0,20,0.1,"%",[0.1,2.5]],["auto","Fresh picture every",0,30,1," s"]],
- gForce:[["swirl","Swirl",-16,16,1,"%",[-16,16]],["push","Push",0,100,1,"%",[10,60]],["pang","Push angle",0,360,15,"°",[0,360]],["burst","Burst / implode",-100,100,1,"%",[-40,50]],["drip","Drip",0,100,1,"%",[20,80]]],
- gCol:[["flats","Flat red and yellow planes",0,4,1,"",[0,4]],["clean","Clean photo panels",0,4,1,"",[0,3]],["tilt","Chance of 15° tilt",0,100,5,"%"],["ink","Color where it moves",0,100,1,"%",[0,60]],["vsize","Black void size",0,100,1,"%",[0,60]],["pull","Void pull",-100,100,1,"%",[-20,70]],["cx","Center X",0,100,1,"%",[20,80]],["cy","Center Y",0,100,1,"%",[20,80]],["cardS","Library card size",10,150,5,"%"]],
+ gForce:[["swirl","Swirl",-16,16,1,"%",[-16,16]],["push","Push",0,100,1,"%",[10,60]],["pang","Push angle",0,360,15,"°",[0,360]],["burst","Burst / implode",-100,100,1,"%",[-40,0]],["drip","Drip",0,100,1,"%",[20,80]]],
+ gCol:[["flats","Flat red and yellow planes",0,4,1,"",[0,4]],["clean","Clean photo panels",0,4,1,"",[0,3]],["tilt","Chance of 15° tilt",0,100,5,"%"],["ink","Color where it moves",0,100,1,"%",[0,60]],["vsize","Black void size",0,100,1,"%",[0,60]],["pull","Void pull",-100,100,1,"%",[0,70]],["cx","Center X",0,100,1,"%",[20,80]],["cy","Center Y",0,100,1,"%",[20,80]],["cardS","Library card size",10,150,5,"%"]],
  gMouth:[["mFade","Fade out after voice",0,5,0.05," s"],["mEvery","New random shape every",0,10,0.5," s"],["hat","Chance of showing the hat",0,100,5,"%"],["mShape","Cutout shape",1,60,1,""],["mSize","Cutout size",100,300,1,"%",[110,220]],["mX","Shift X",-50,50,1,"%",[-30,30]],["mY","Shift Y",-50,50,1,"%",[-30,30]]],
  gPrint:[["con","Contrast",40,300,5,"%",[100,200]],["bri","Brightness",-50,50,1,"%",[-10,15]],["gBg","Background grain",0,100,1,"%"],["grain","Mouth grain",0,100,1,"%",[20,60]]]
 };
@@ -388,12 +390,13 @@ $("amt").addEventListener("input",()=>{$("amtVal").textContent=$("amt").value+"%
 $("rand").onclick=()=>{
   push();const amt=$("amt").value/100,lay=$("randLay").checked,sw=$("randType").checked;
   if(sw){ // start from a different type and vary it, so it still looks like itself; now and then a second force joins in
-    const o=Object.keys(TYPES).filter(k=>k!==P.type);P.type=o[Math.floor(Math.random()*o.length)];const base=Object.assign({},V0,TYPES[P.type][2]);bloomLeft=0;
+    const o=Object.keys(TYPES).filter(k=>k!==P.type);{const w=o.map(k=>k==="burst"?.15:1);let n=Math.random()*w.reduce((a,b)=>a+b,0),i=0;while((n-=w[i])>0&&i<o.length-1)i++;P.type=o[i]}const base=Object.assign({},V0,TYPES[P.type][2]);bloomLeft=0;
     for(const g of ["gVec","gForce"])for(const d of G[g]){const k=d[0];if(!(k in V0))continue;let v=base[k];
       if(k==="pang")v=Math.random()<amt?Math.random()*360:15;
       else if(v)v*=1+(Math.random()-.4)*amt*1.3;
       else if(d[6]&&Math.random()<.22*amt)v=(d[6][0]+Math.random()*(d[6][1]-d[6][0]))*.5;
       if(k==="swirl"&&Math.random()<.5)v=-v;
+      if(k==="burst")v=-Math.abs(v); // outward makes the blocks swell up, so a roll only ever pulls inward
       P[k]=+clamp(Math.round(v/d[4])*d[4],d[2],d[3]).toFixed(2)}
   }
   // forces compete, so each roll keeps only some of them
@@ -541,7 +544,7 @@ document.addEventListener("drop",e=>{if(e.dataTransfer)addFiles(e.dataTransfer.f
 document.addEventListener("paste",e=>{if(e.clipboardData&&e.clipboardData.files.length)addFiles(e.clipboardData.files)});
 $("swap").onclick=()=>{if(still){say("There is no motion clip to swap with.");return}const a=pic,b=mot;mot=a;setPic(b);setMot(a)};
 $("vidPlay").onclick=()=>{playing=!playing;$("vidPlay").textContent=playing?"Pause":"Play";for(const it of [pic,mot])if(it.el.tagName==="VIDEO"){if(playing)wake(it);else it.el.pause()}};
-$("rm").onclick=()=>{if(items.length<2)return;const x=pic;items=items.filter(i=>i!==x);
+$("rm").onclick=()=>{if(items.length<2)return;const x=pic;items=items.filter(i=>i!==x);if(x.folder)skipPhoto(x.name);
   if(x.kind==="camera")stopCam();if(x.el.tagName==="VIDEO"){letGo(x.el)}gl.deleteTexture(x.t);
   const was=mot===x;setPic(items[0]);if(was&&!still)setStill();say("Removed "+x.name+".")};
 /* random pictures from a chosen folder: a shuffled deck, so nothing repeats until every photo has been dealt */
@@ -559,16 +562,33 @@ async function listDir(h,want=isPhoto){const out=[],walk=async(d,depth)=>{for aw
 async function useDir(h,fresh){
   $("folderMsg").textContent="Reading folder.";let l=[];try{l=await listDir(h)}catch(e){$("folderMsg").textContent="Couldn't open that folder. Your saved photos still work.";return}
   if(!l.length){$("folderMsg").textContent="No photos in that folder.";return}
-  dirH=h;$("reBtn").style.display="none";setPool(l,h.name||"folder");
-  if(fresh){put("handle",h);await deal();poolSoon(h)}else{$("shuffle").disabled=false;$("folderMsg").textContent="Connected to "+folderName+": "+pool.length+" photos.";readHand()}
+  if(fresh){skip.clear();saveSkip()}dirH=h;$("reBtn").style.display="none";setPool(l,h.name||"folder");
+  if(fresh){put("handle",h);await deal();poolSoon(h)}else{prune(pool);$("shuffle").disabled=false;$("folderMsg").textContent="Connected to "+folderName+": "+pool.length+" photos.";readHand()}
 }
-function setPool(l,name){pool=l;deck=[];hand=null;handJob++;folderName=name}
+// keep in step with the folder itself: photos you take out leave the row and the deck, new ones join the deck
+const SK="datamosher.skip";let skip=new Set();try{skip=new Set(JSON.parse(localStorage.getItem(SK))||[])}catch(e){}
+const saveSkip=()=>{try{localStorage.setItem(SK,JSON.stringify([...skip]))}catch(e){}},wanted=l=>l.filter(e=>!skip.has(e.name));
+function skipPhoto(n){skip.add(n);saveSkip();pool=pool.filter(e=>e.name!==n);deck=deck.filter(e=>e.name!==n);if(hand){hand.got=hand.got.filter(g=>g[1]!==n);if(!hand.got.length){hand=null;if(pool.length)readHand()}}if(dirH||pool.length)poolSoon(dirH)}
+let listed="",scanning=false;const nameKey=l=>l.map(e=>e.name).sort().join("\n");
+function prune(l){const have=new Set(l.map(e=>e.name)),gone=items.filter(i=>i.folder&&!have.has(i.name));if(!gone.length)return 0;
+  const left=items.filter(i=>!gone.includes(i));if(!left.some(i=>i.kind==="photo"))return 0;
+  if(mot&&gone.includes(mot)&&!still)setStill();items=left;if(gone.includes(pic))setPic(items.find(i=>i.folder)||items.find(i=>i.kind==="photo"));else paintBins();
+  for(const i of gone){gl.deleteTexture(i.t);i.el.width=i.el.height=0}return gone.length}
+async function rescan(){
+  if(scanning||dealing||!ready||rec)return;scanning=true;
+  try{if(dirH&&dirH.queryPermission&&pool.length&&pool[0].getFile&&await dirH.queryPermission({mode:"read"})==="granted"){const l=await listDir(dirH),k=nameKey(l);
+      if(k!==listed&&l.length){listed=k;pool=wanted(l);deck=[];prune(pool);if(hand&&hand.got.some(g=>!pool.some(e=>e.name===g[1]))||!hand)readHand();poolSoon(dirH);
+        $("folderMsg").textContent="Folder changed: "+pool.length+" photos in "+folderName+" now."}}
+    if(MF.dir&&MF.pool.length&&MF.pool[0].getFile&&await MF.dir.queryPermission({mode:"read"})==="granted"){const l=await listDir(MF.dir,isClip);if(l.length&&nameKey(l)!==MF.listed){MF.listed=nameKey(l);MF.pool=l;MF.deck=[];if(MF.next&&!l.some(e=>e.name===MF.next[1].name))readClip();mfSay("Folder changed: "+l.length+" clips in "+MF.name+" now.")}}
+  }catch(e){}scanning=false}
+addEventListener("focus",rescan);document.addEventListener("visibilitychange",()=>{if(!document.hidden)rescan()});
+function setPool(l,name){listed=nameKey(l);l=wanted(l);pool=l;deck=[];hand=null;handJob++;folderName=name}
 $("shuffle").onclick=()=>deal();
 $("folder").addEventListener("change",e=>{
   const all=[...e.target.files].filter(f=>!f.name.startsWith("."));e.target.value="";if(!all.length)return;
   const ph=all.filter(f=>/^image\/(?!svg)/.test(f.type)||/\.(heic|heif|jpe?g|png|webp|gif|avif)$/i.test(f.name));
   if(!ph.length){$("folderMsg").textContent="No photos in that folder.";return}
-  dirH=null;$("reBtn").style.display="none";setPool(ph,(ph[0].webkitRelativePath||"").split("/")[0]||"folder");put("handle",null);deal().then(()=>poolSoon(null));
+  skip.clear();saveSkip();dirH=null;$("reBtn").style.display="none";setPool(ph,(ph[0].webkitRelativePath||"").split("/")[0]||"folder");put("handle",null);deal().then(()=>poolSoon(null));
 });
 function draw(){if(!deck.length){deck=pool.slice();for(let i=deck.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[deck[i],deck[j]]=[deck[j],deck[i]]}}return deck.pop()}
 const openPhoto=async e=>{let f=e;if(e.getFile)try{f=await e.getFile()}catch(x){return null}const c=await decode(f);return c&&[c,f.name,f]};
@@ -648,7 +668,7 @@ function keyframe(){wantKey=true}
 $("hKey").onclick=keyframe;
 $("hBloom").onclick=()=>{bloomGrab=true};
 $("hCut").onclick=()=>{if(!still&&mot.mf&&MF.pool.length>1){rollClip();return}const pool=items.filter(i=>i.kind!=="photo"),i=still?-1:pool.indexOf(mot);if(!pool.length){say("Add a video or use the camera to have motion to cut to.");return}setMot(pool[(i+1)%pool.length])};
-addEventListener("keydown",e=>{if(e.metaKey||e.ctrlKey||e.altKey||e.repeat||/SELECT|TEXTAREA/.test(e.target.tagName))return;const b={k:"hKey",c:"hCut",b:"hBloom",r:"rand"}[e.key.toLowerCase()];if(b)$(b).click()});
+addEventListener("keydown",e=>{if(e.metaKey||e.ctrlKey||e.altKey||e.repeat||/SELECT|TEXTAREA/.test(e.target.tagName))return;const b={k:"hKey",c:"hCut",b:"hBloom",r:"rand"}[e.key.toLowerCase()];if(e.key.toLowerCase()==="g"&&take&&!rec){grab();return}if(b)$(b).click()});
 
 /* ---------- drag to smear ---------- */
 const br={on:false,x:0,y:0,dx:0,dy:0};
@@ -676,7 +696,7 @@ function step(){
   const hit=jolt*$("punch").value/100;jolt=jolt<.04?0:jolt*.74;
   const R=[W,H],drag=br.on&&(br.dx||br.dy);
   run(PR.vec,B.vec,{est:B.e0.t,st:B.s0.t,res:R,grid:[W/block,H/block],ctr:[P.cx/100,P.cy/100],br:[br.x,br.y],bv:[br.dx,br.dy],brr:drag?W*.02+Math.min(W,H)*.13:0,tick:h,S,block,
-    follow:still?0:P.follow/100,chaos:P.chaos/100+hit*1.1,swirl:P.swirl/100,push:P.push/100,pang:P.pang*Math.PI/180,burst:P.burst/100+hit*1.5,drip:P.drip/100,pull:P.pull/100,vr:voidR});
+    follow:still?0:P.follow/100,chaos:P.chaos/100+hit*1.1,swirl:P.swirl/100,push:P.push/100,pang:P.pang*Math.PI/180,burst:P.burst/100-hit*1.5,drip:P.drip/100,pull:P.pull/100,vr:voidR});
   br.dx=br.dy=0;
   const now=performance.now();if(P.auto>0&&now-lastKey>P.auto*1000)wantKey=true;
   run(PR.mosh,B.s1,Object.assign({st:B.s0.t,vec:B.vec.t,pic:B.pic.t,cur:B.cur.t,prv:B.prv.t,res:R,tick:h,block,S,ghost:!still&&primed>1&&fresh?P.ghost/100:0,heal:P.heal/100,ink:P.ink/100,key:wantKey?1:0},panelU()));
@@ -1014,8 +1034,25 @@ $("export").onclick=()=>{
   view.width=w;view.height=h;drawMarks(w,h);show();
   const c=document.createElement("canvas");c.width=w;c.height=h;c.getContext("2d").drawImage(view,0,0);
   view.width=W;view.height=H;drawMarks(W,H);show();
-  c.toBlob(b=>b?save(b,stampName("png"),t=>tell(t+" "+w+" x "+h+" px"),false):tell("Export failed. Try a smaller size."),"image/png");
+  c.toBlob(b=>b?saveStill(b,false).then(t=>tell(t+" "+w+" x "+h+" px")):tell("Export failed. Try a smaller size."),"image/png");
 };
+/* one folder for every image: picked once, remembered, then written to without asking */
+const ST={dir:null,last:"",n:1},stillOk=!!window.showDirectoryPicker;
+function stillUI(){if(!stillOk)return;$("stillDir").style.display=$("stillMsg").style.display="";$("stillDir").textContent=ST.dir?"Change image folder":"Choose image folder";
+  $("stillMsg").textContent=ST.dir?"Images go to the folder "+ST.dir.name+".":"Grabbed images and saved PNGs go to your downloads until you choose a folder."}
+async function pickStills(){let h;try{h=await window.showDirectoryPicker({id:"stills",mode:"readwrite",startIn:"pictures"})}catch(e){return e.name==="AbortError"?"cancel":"fail"}ST.dir=h;put("stills",h);stillUI();return "ok"}
+$("stillDir").onclick=pickStills;
+// returns where the image went, in words
+async function saveStill(blob,ask){
+  let name=stampName("png");ST.n=name===ST.last?ST.n+1:1;ST.last=name;if(ST.n>1)name=name.replace(".png"," ("+ST.n+").png");
+  const down=()=>new Promise(r=>save(blob,name,r,false)).then(()=>"Saved "+name+" to your downloads.");
+  if(!stillOk||(!ST.dir&&!ask))return down();
+  if(!ST.dir){const p=await pickStills();if(p==="cancel")return "No folder picked, so nothing was saved.";if(p!=="ok")return down()}
+  try{let ok=ST.dir.queryPermission?await ST.dir.queryPermission({mode:"readwrite"}):"granted";if(ok!=="granted")ok=await ST.dir.requestPermission({mode:"readwrite"});if(ok!=="granted")return down();
+    const w=await(await ST.dir.getFileHandle(name,{create:true})).createWritable();await w.write(blob);await w.close();return "Saved "+name+" in "+ST.dir.name+"."}
+  catch(e){return down()} // the folder was moved or deleted
+}
+setTimeout(()=>get("stills").then(h=>{if(h&&stillOk)ST.dir=h;stillUI()}),0);
 /* the last recording plays right under the live screen */
 const tv=$("takeVid");let take=null;
 const stampName=ext=>{const d=new Date(),z=n=>pad(n,2);return "Datamosh "+d.getFullYear()+"-"+z(d.getMonth()+1)+"-"+z(d.getDate())+" at "+z(d.getHours())+"."+z(d.getMinutes())+"."+z(d.getSeconds())+"."+ext},where=t=>{$("takeWhere").textContent=t};
@@ -1027,7 +1064,7 @@ setInterval(()=>{if(take&&!seeking&&isFinite(tv.duration)&&tv.duration)$("takeSe
 const clock=t=>Math.floor(t/60)+":"+pad(Math.floor(t%60),2);
 function takeUI(){const on=!tv.paused;$("takePlay").textContent=on?"Pause":"Play";if(A.gain)A.gain.gain.value=on?0:$("vol").value/100;
   $("takeTime").textContent=isFinite(tv.duration)?clock(tv.currentTime)+" / "+clock(tv.duration):""}
-function showTake(blob,name){if(take)URL.revokeObjectURL(take.url);take={blob,name,url:URL.createObjectURL(blob)};keepSmall=false;where((standalone()?"In your downloads as "+name+". ":"")+"Space plays and pauses. Left and right arrows skip.");$("take").hidden=false;tv.src=take.url;tv.load();fit()}
+function showTake(blob,name){if(take)URL.revokeObjectURL(take.url);take={blob,name,url:URL.createObjectURL(blob)};keepSmall=false;where((standalone()?"In your downloads as "+name+". ":"")+"Space plays and pauses. Left and right arrows skip, with Shift one frame at a time. G grabs an image.");$("take").hidden=false;tv.src=take.url;tv.load();fit()}
 // some recordings carry no length until the player has looked for the end
 tv.addEventListener("loadedmetadata",()=>{fit();if(!isFinite(tv.duration)){tv.addEventListener("timeupdate",()=>{tv.currentTime=0},{once:true});tv.currentTime=1e7}takeUI()});
 for(const n of ["play","pause","timeupdate","durationchange"])tv.addEventListener(n,takeUI);
@@ -1037,6 +1074,10 @@ function takeToggle(){if(!take)return;if(tv.paused){if(!keepSmall)takeBig(true);
 function takeBig(b){$("take").classList.toggle("big",b);$("takeBig").textContent=b?"Small":"Full size";fit()}
 $("takePlay").onclick=tv.onclick=takeToggle;
 $("takeBig").onclick=()=>{const b=!$("take").classList.contains("big");keepSmall=!b;takeBig(b)};
+// the exact frame on screen, at the recording's full size
+function grab(){if(!take||!tv.videoWidth||tv.readyState<2)return;const c=document.createElement("canvas");c.width=tv.videoWidth;c.height=tv.videoHeight;c.getContext("2d").drawImage(tv,0,0);
+  tv.style.opacity=.35;setTimeout(()=>{tv.style.opacity=""},90);c.toBlob(b=>{if(b)saveStill(b,true).then(where);else where("Couldn't grab that frame.")},"image/png")}
+$("takeGrab").onclick=grab;
 // lets you pick the folder and the name, and opens where you saved last time; plain download where the browser has no such window
 $("takeSave").onclick=async()=>{if(!take)return;const t=take;
   if(!window.showSaveFilePicker){save(t.blob,t.name,recSay,true);where("Saved to your downloads as "+t.name+".");return}
@@ -1049,7 +1090,7 @@ $("takeX").onclick=()=>{tv.pause();takeBig(false);$("take").hidden=true;tv.remov
 for(const n of ["keydown","keyup"])addEventListener(n,e=>{
   if(e.key==="Escape"&&n==="keydown"&&take){keepSmall=true;takeBig(false)}
   if(/^Arrow(Left|Right)$/.test(e.key)&&n==="keydown"&&take&&!rec&&isFinite(tv.duration)&&!/SELECT|INPUT|TEXTAREA/.test(e.target.tagName)){ // a twentieth of the recording at a time, at least one second
-    e.preventDefault();const d=Math.max(1,tv.duration/20)*(e.key==="ArrowLeft"?-1:1);tv.currentTime=clamp(tv.currentTime+d,0,Math.max(0,tv.duration-.05));takeUI();return}
+    e.preventDefault();const d=(e.shiftKey?1/30:Math.max(1,tv.duration/20))*(e.key==="ArrowLeft"?-1:1);if(e.shiftKey)tv.pause();tv.currentTime=clamp(tv.currentTime+d,0,Math.max(0,tv.duration-.05));takeUI();return}
   if(e.key!==" "||!take||rec||/SELECT|TEXTAREA|LABEL/.test(e.target.tagName))return;
   e.preventDefault();e.stopPropagation();if(n==="keydown"&&!e.repeat)takeToggle()},true);
 let rec=null,recTimer=0;
@@ -1134,7 +1175,7 @@ async function dealClip(){if(!MF.pool.length)return;if(!MF.next){mfSay("Loading 
   if(MF.next)playClip();else if(!MF.pool.length)mfSay("This browser couldn't play those clips. Try MP4 (H.264).")}
 function rollClip(){if(MF.next){playClip();return}const o=items.filter(i=>i.mf&&i!==mot);if(o.length)setMot(o[Math.floor(Math.random()*o.length)])}
 async function useClips(l,name,h,play){if(!l.length){mfSay("No video clips in that folder.");return}
-  MF.pool=l;MF.deck=[];MF.name=name;MF.dir=h;$("mfRe").style.display="none";$("mfNext").disabled=false;if(h&&play)put("clips",h);if(!h)del("clips");
+  MF.pool=l;MF.listed=nameKey(l);MF.deck=[];MF.name=name;MF.dir=h;$("mfRe").style.display="none";$("mfNext").disabled=false;if(h&&play)put("clips",h);if(!h)del("clips");
   if(MF.next){letGo(MF.next[0]);MF.next=null}if(play)await dealClip();else{mfSay("Connected to "+name+": "+l.length+" clips.");readClip()}}
 $("mfBtn").onclick=async()=>{if(!window.showDirectoryPicker){$("mfIn").click();return}
   let h;try{h=await window.showDirectoryPicker({id:"clips",mode:"read"})}catch(e){if(e.name!=="AbortError")$("mfIn").click();return}
@@ -1170,7 +1211,7 @@ async function restoreFolder(){
   if(ok==="granted")useDir(h,false);
   else{$("reBtn").style.display="";$("reBtn").textContent="Reconnect "+(h.name||"folder");if(sp)$("folderMsg").textContent=pool.length+" of "+sp.total+" photos from "+folderName+" are saved here. Reconnect to use them all."}
 }
-$("forget").onclick=async()=>{forgetting=true;clearTimeout(saveT);try{localStorage.removeItem(LS);localStorage.removeItem(LSD)}catch(e){}await kv("readwrite",o=>o.clear()).catch(()=>{});location.reload()};
+$("forget").onclick=async()=>{forgetting=true;clearTimeout(saveT);try{localStorage.removeItem(LS);localStorage.removeItem(LSD);localStorage.removeItem(SK)}catch(e){}await kv("readwrite",o=>o.clear()).catch(()=>{});location.reload()};
 addEventListener("beforeunload",e=>{if(rec)e.preventDefault()});
 let ready=false;setInterval(()=>{if(ready)saveControls()},1000);addEventListener("pagehide",()=>{if(ready)saveControls()});
 
