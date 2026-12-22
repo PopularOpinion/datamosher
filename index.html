@@ -283,7 +283,7 @@ void main(){
 }</script>
 <script type="x" id="sShow">
 uniform sampler2D st,pic,cur,mk;uniform vec2 res,outRes;uniform float tone,con,bri,grain,gBg,gt,k;uniform vec3 R,Y,B,W;
-uniform sampler2D rp,rm;uniform vec2 uMV[28];uniform vec4 uMO[4];uniform vec4 uMS;uniform int uMN;
+uniform sampler2D rp,rm;uniform vec2 uMV[28];uniform vec4 uMO[4];uniform vec4 uMS;uniform int uMN;uniform float uMA;
 bool inMouth(int m,vec2 p){bool c=false;int j=6;for(int i=0;i<7;i++){vec2 a=uMV[m*7+i],b=uMV[m*7+j];if((a.y>p.y)!=(b.y>p.y)&&p.x<(b.x-a.x)*(p.y-a.y)/(b.y-a.y)+a.x)c=!c;j=i;}return c;}
 vec3 pr(vec3 c,vec2 p,float gr){
   float g=(h1(vec3(floor(p*res/1.5),gt))+h1(vec3(floor(p*res/2.6)+40.,gt))-1.);
@@ -305,7 +305,7 @@ void main(){
   // the card gets no moving grain: paper holds still
   // mouths go last, read from the untouched source frame so nothing can cover or crop them
   for(int i=0;i<uMN;i++)if(inMouth(i,p)){bool a=uMO[i].z<.5;vec2 s=(u-uMO[i].xy-.5)*(a?uMS.xy:uMS.zw)+.5;
-    q=(s.x<0.||s.y<0.||s.x>1.||s.y>1.)?B:pr(a?texture(rp,s).rgb:texture(rm,s).rgb,u,grain);}
+    q=mix(q,(s.x<0.||s.y<0.||s.x>1.||s.y>1.)?B:pr(a?texture(rp,s).rgb:texture(rm,s).rgb,u,grain),uMA);}
   o=vec4(q,1.);
 }</script>
 
@@ -323,7 +323,7 @@ view.addEventListener("webglcontextlost",e=>{e.preventDefault();fatal("The graph
 /* ---------- parameters ---------- */
 const DEF={type:"bleed",follow:85,hold:22,tail:41,blockP:4,speed:30,chaos:22,ghost:16,heal:0.5,auto:7,
   swirl:-3,push:3,pang:180,burst:3,drip:0,
-  cx:67,cy:58,vsize:37,pull:47,flats:1,clean:1,tilt:50,ink:40,seed:11,card:1,cardS:60,rulers:0,vlines:0,mouth:1,mFrom:"both",mWhen:"voice",mShape:38,mEvery:2,mSize:200,mX:9,mY:4,
+  cx:67,cy:58,vsize:37,pull:47,flats:1,clean:1,tilt:50,ink:40,seed:11,card:1,cardS:60,rulers:0,vlines:0,mouth:1,mFrom:"both",mWhen:"voice",mFade:1.5,mShape:38,mEvery:2,mSize:200,mX:9,mY:4,
   tone:"0",con:170,bri:-2,grain:38,gBg:0,cRed:"#ff1408",cYel:"#f7c600",cBlk:"#101213",cWht:"#ffecd4",cCard:"#ffeab8",aspect:"16:9",size:"1280"};
 let P=Object.assign({},DEF),mine=null;
 const VKEYS=["follow","hold","tail","chaos","ghost","heal","swirl","push","pang","burst","drip"];
@@ -341,7 +341,7 @@ const G={
  gVec:[["follow","Clip motion",0,500,5,"%",[40,320]],["hold","Repeat each motion",0,120,1," fr",[0,70]],["tail","Motion lingers",0,98,1,"%",[0,95]],["blockP","Block size",1,7,1," px",[3,5]],["speed","Mosh speed",4,60,1," /s"],["chaos","Vector chaos",0,100,1,"%",[0,45]],["ghost","Ghost of motion clip",0,100,1,"%",[0,40]],["heal","Blocks healing",0,20,0.1,"%",[0.1,2.5]],["auto","Fresh picture every",0,30,1," s"]],
  gForce:[["swirl","Swirl",-16,16,1,"%",[-16,16]],["push","Push",0,100,1,"%",[10,60]],["pang","Push angle",0,360,15,"°",[0,360]],["burst","Burst / implode",-100,100,1,"%",[-40,50]],["drip","Drip",0,100,1,"%",[20,80]]],
  gCol:[["flats","Flat red and yellow planes",0,4,1,"",[0,4]],["clean","Clean photo panels",0,4,1,"",[0,3]],["tilt","Chance of 15° tilt",0,100,5,"%"],["ink","Color where it moves",0,100,1,"%",[0,60]],["vsize","Black void size",0,100,1,"%",[0,60]],["pull","Void pull",-100,100,1,"%",[-20,70]],["cx","Center X",0,100,1,"%",[20,80]],["cy","Center Y",0,100,1,"%",[20,80]],["cardS","Library card size",10,150,5,"%"]],
- gMouth:[["mEvery","New random shape every",0,10,0.5," s"],["mShape","Cutout shape",1,60,1,""],["mSize","Cutout size",100,300,1,"%",[110,220]],["mX","Shift X",-50,50,1,"%",[-30,30]],["mY","Shift Y",-50,50,1,"%",[-30,30]]],
+ gMouth:[["mFade","Fade out after voice",0,5,0.1," s"],["mEvery","New random shape every",0,10,0.5," s"],["mShape","Cutout shape",1,60,1,""],["mSize","Cutout size",100,300,1,"%",[110,220]],["mX","Shift X",-50,50,1,"%",[-30,30]],["mY","Shift Y",-50,50,1,"%",[-30,30]]],
  gPrint:[["con","Contrast",40,300,5,"%",[100,200]],["bri","Brightness",-50,50,1,"%",[-10,15]],["gBg","Background grain",0,100,1,"%"],["grain","Mouth grain",0,100,1,"%",[20,60]]]
 };
 const LAYK={flats:1,clean:1,tilt:1,vsize:1,cx:1,cy:1,seed:1},SEL=["tone","mFrom","mWhen","cRed","cYel","cBlk","cWht","cCard","aspect","size"];
@@ -721,13 +721,17 @@ function detectTick(now){
     const old=it.faces||[];
     if(got.length){ // ease toward the new spot so the cutout doesn't jitter
       it.faces=got.map(f=>{const o=old.find(o=>Math.hypot(o[0]-f[0],o[1]-f[1])<.08);return o&&it.kind!=="photo"?f.map((v,i)=>o[i]+(v-o[i])*.6):f});it.seen=now}
-    else if(it.kind==="photo"||now-(it.seen||0)>500)it.faces=[];
+    else if(it.kind==="photo"||now-(it.seen||0)>500+P.mFade*1000)it.faces=[];
   }
   const n=mouthSrc().reduce((s,i)=>s+(i.faces||[]).length,0);mouthMsg((n?(n===1?"1 mouth found":n+" mouths found"):"No mouth found")+(n&&mouthHidden()?", waiting for a voice.":"."));
 }
 // swap to a different random cutout: on a timer, on every hit, and on Randomize
 let mouthT=0;
-const mouthHidden=()=>P.mWhen==="voice"&&!A.voice&&(micLive()||vidAudible());
+// after the voice stops the mouth holds for a third of the fade time, then dissolves
+let voiceAt=-1e9;
+function mouthAlpha(){const n=performance.now();if(P.mWhen!=="voice"||A.voice||!(micLive()||vidAudible())){if(A.voice)voiceAt=n;return 1}
+  const t=P.mFade>0?(n-voiceAt)/(P.mFade*1000):1;if(t>=1)return 0;const f=clamp((t-.33)/.67,0,1);return 1-f*f*(3-2*f)}
+const mouthHidden=()=>mouthAlpha()<=0;
 function newMouth(){let n;do n=1+Math.floor(Math.random()*60);while(n===P.mShape);P.mShape=n;mouthT=performance.now();inputs.mShape.inp.value=n;inputs.mShape.show()}
 for(const h of ["hKey","hCut","hBloom"])$(h).addEventListener("click",newMouth);
 function mouthU(){
@@ -742,7 +746,7 @@ function mouthU(){
     const fit=(c,h,m)=>2*h>m?m/2:clamp(c,h,m-h),dx=fit(cx+P.mX/100*W,hw,W),dy=fit(cy+P.mY/100*H,hh,H);
     poly.forEach((p,i)=>{v[(n*7+i)*2]=dx+p[0]*k;v[(n*7+i)*2+1]=dy+p[1]*k});
     o.set([(dx-cx)/W,(dy-cy)/H,it===pic?0:1,0],n*4);n++}}
-  return{uMV:v,uMO:o,uMS:[...sp,...sm],uMN:n,rp:pic.t,rm:mot.t};
+  return{uMV:v,uMO:o,uMS:[...sp,...sm],uMN:n,uMA:mouthAlpha(),rp:pic.t,rm:mot.t};
 }
 $("mouthOn").addEventListener("change",()=>{P.mouth=$("mouthOn").checked?1:0;if(P.mouth){if(MP.lm)mouthMsg("Face model ready.");else loadFaces()}else mouthMsg("Off.")});
 
@@ -859,7 +863,7 @@ let last=0,acc=0,sleepT=0;
 function frame(now){
   requestAnimationFrame(frame);
   if(!pic||gl.isContextLost())return;
-  kickTick();autoTick(now);detectTick(now);if(P.mouth&&P.mEvery>0&&now-mouthT>P.mEvery*1000)newMouth();
+  kickTick();autoTick(now);detectTick(now);if(P.mouth&&P.mEvery>0&&(mouthAlpha()===1)&&now-mouthT>P.mEvery*1000)newMouth();
   const dt=Math.min(.1,(now-last)/1000||0);last=now;acc+=dt*P.speed;
   let n=Math.min(2,Math.floor(acc));acc-=Math.floor(acc);
   if(!n&&!layDirty)return;
