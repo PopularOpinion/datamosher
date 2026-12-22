@@ -111,6 +111,7 @@ input[type=color]{width:100%;height:32px;padding:0;border:1.5px solid var(--line
 
   <h2>02 / Randomize</h2>
   <div class="sl"><div class="top"><span>Random amount</span><span class="val" id="amtVal">60%</span></div><input type="range" id="amt" min="5" max="100" step="5" value="60" aria-label="Random amount"></div>
+  <label class="chk"><input type="checkbox" id="randType" checked> Change the mosh type</label>
   <label class="chk"><input type="checkbox" id="randLay" checked> Include collage layout</label>
   <div class="row"><button class="primary" id="rand">Randomize</button><button id="undo" disabled>Undo</button><button id="redo" disabled>Redo</button></div>
 
@@ -363,7 +364,7 @@ for(const k of ["card","rulers","vlines"])$(k).addEventListener("change",()=>{P[
 function syncUI(){for(const k in inputs){inputs[k].inp.value=P[k];inputs[k].show()}for(const k of SEL)$(k).value=P[k];$("card").checked=!!P.card;$("rulers").checked=!!P.rulers;$("vlines").checked=!!P.vlines;$("mouthOn").checked=!!P.mouth;markType()}
 for(const k in TYPES){const b=document.createElement("button");b.textContent=TYPES[k][0];b.dataset.k=k;
   b.addEventListener("click",()=>{push();Object.assign(P,V0,TYPES[k][2]);P.type=k;bloomLeft=0;syncUI();keyframe()});$("types").appendChild(b)}
-function markType(){const t=TYPES[P.type],full=Object.assign({},V0,t[2]),same=VKEYS.every(k=>P[k]===full[k]);
+function markType(){const t=TYPES[P.type],full=Object.assign({},V0,t[2]),same=VKEYS.every(k=>P[k]===(k in inputs?clamp(full[k],+inputs[k].inp.min,+inputs[k].inp.max):full[k]));
   for(const b of $("types").children){b.classList.toggle("on",b.dataset.k===P.type);b.setAttribute("aria-pressed",b.dataset.k===P.type)}
   $("typeNote").textContent=t[1]+(same?"":" (Adjusted. Click the type again to restore it.)")}
 
@@ -380,10 +381,19 @@ $("redo").onclick=()=>{if(fut.length){hist.push(Object.assign({},P));restore(fut
 $("reset").onclick=()=>{push();restore(cleanP(mine&&mine.P));setUI(mine?mine.u:UI0);keyframe()};
 $("amt").addEventListener("input",()=>{$("amtVal").textContent=$("amt").value+"%"});
 $("rand").onclick=()=>{
-  push();const amt=$("amt").value/100,lay=$("randLay").checked;
+  push();const amt=$("amt").value/100,lay=$("randLay").checked,sw=$("randType").checked;
+  if(sw){ // start from a different type and vary it, so it still looks like itself; now and then a second force joins in
+    const o=Object.keys(TYPES).filter(k=>k!==P.type);P.type=o[Math.floor(Math.random()*o.length)];const base=Object.assign({},V0,TYPES[P.type][2]);bloomLeft=0;
+    for(const g of ["gVec","gForce"])for(const d of G[g]){const k=d[0];if(!(k in V0))continue;let v=base[k];
+      if(k==="pang")v=Math.random()<amt?Math.random()*360:15;
+      else if(v)v*=1+(Math.random()-.4)*amt*1.3;
+      else if(d[6]&&Math.random()<.22*amt)v=(d[6][0]+Math.random()*(d[6][1]-d[6][0]))*.5;
+      if(k==="swirl"&&Math.random()<.5)v=-v;
+      P[k]=+clamp(Math.round(v/d[4])*d[4],d[2],d[3]).toFixed(2)}
+  }
   // forces compete, so each roll keeps only some of them
   const force={swirl:.35,push:.3,burst:.3,drip:.3,hold:.45,chaos:.5};
-  for(const g in G)for(const d of G[g]){const k=d[0],r=d[6];if(!r)continue;if(g==="gCol"&&!lay&&k!=="ink")continue;
+  for(const g in G)for(const d of G[g]){const k=d[0],r=d[6];if(!r||(sw&&k in V0))continue;if(g==="gCol"&&!lay&&k!=="ink")continue;
     let t=r[0]+Math.random()*(r[1]-r[0]);if(k in force&&Math.random()>force[k])t=0;
     let v=P[k]+(t-P[k])*amt;v=clamp(Math.round(v/d[4])*d[4],d[2],d[3]);P[k]=+v.toFixed(2)}
   if(lay)P.seed=1+Math.floor(Math.random()*1e6);
@@ -1014,7 +1024,7 @@ $("rec").onclick=()=>{
 };
 
 /* ---------- remembering the last session, in this browser only ---------- */
-const LS="datamosher.v1",UI=["vsens","amt","randLay","kickDo","everyN","sens","vol","autoOn","bpm","vidSound","camMic","recAudio","recFps","expK"];
+const LS="datamosher.v1",UI=["vsens","amt","randType","randLay","kickDo","everyN","sens","vol","autoOn","bpm","vidSound","camMic","recAudio","recFps","expK"];
 let dbP=null,forgetting=false,saveT=0,saveWait=0,saving=false,sid=Date.now(),lastLS="";
 const db=()=>dbP||(dbP=new Promise((ok,no)=>{const q=indexedDB.open("datamosher",1);q.onupgradeneeded=()=>q.result.createObjectStore("kv");q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error)}));
 async function kv(mode,fn){const d=await db();return new Promise((ok,no)=>{const t=d.transaction("kv",mode),q=fn(t.objectStore("kv"));t.oncomplete=()=>ok(q&&q.result);t.onerror=t.onabort=()=>no(t.error)})}
