@@ -92,6 +92,10 @@ input[type=color]{width:100%;height:32px;padding:0;border:1.5px solid var(--line
   <div class="thumbs" id="picT"></div>
   <h3>Motion: does the dragging</h3>
   <div class="thumbs" id="motT"></div>
+  <div class="row"><button id="mfBtn">Choose clip folder</button><button id="mfNext" disabled>Next clip</button></div>
+  <button id="mfRe" style="width:100%;display:none">Reconnect clips</button>
+  <input id="mfIn" type="file" webkitdirectory multiple hidden>
+  <p class="hint" id="mfMsg">Randomize deals a new clip from this folder while one of its clips is playing. The camera and None are left alone.</p>
   <div class="row"><button id="swap">Swap</button><button id="vidPlay">Pause</button><button id="rm">Remove</button></div>
   <button id="camBtn" style="width:100%">Use camera</button>
   <label class="chk"><input type="checkbox" id="camMic" checked> Record camera mic sound</label>
@@ -383,7 +387,7 @@ $("rand").onclick=()=>{
     let t=r[0]+Math.random()*(r[1]-r[0]);if(k in force&&Math.random()>force[k])t=0;
     let v=P[k]+(t-P[k])*amt;v=clamp(Math.round(v/d[4])*d[4],d[2],d[3]);P[k]=+v.toFixed(2)}
   if(lay)P.seed=1+Math.floor(Math.random()*1e6);
-  newMouth();syncUI();sizeGrid();layout2();rollPhoto();
+  newMouth();syncUI();sizeGrid();layout2();rollPhoto();if(!still&&mot.mf)rollClip();
 };
 
 /* ---------- collage layout ---------- */
@@ -482,7 +486,7 @@ function addItem(el,name,kind,file){
   const it={el,name,kind,file,t:tex(gl.LINEAR),stamp:-1,n:0,up:false},d=dims(it);it.th=thumb(el,d[0],d[1]);items.push(it);return it}
 function paintBins(){
   for(const [id,sel,fn] of [["picT",pic,setPic],["motT",mot,setMot]]){const box=$(id);box.textContent="";
-    items.forEach((it,i)=>{const b=document.createElement("button");b.className=(it===sel&&!(still&&id==="motT")?"on ":"")+(it.kind==="photo"?"":"vid");b.style.backgroundImage="url("+it.th+")";
+    items.forEach((it,i)=>{if((it!==sel||(still&&id==="motT"))&&(id==="picT"?it.mf:it.kind==="photo"))return;const b=document.createElement("button");b.className=(it===sel&&!(still&&id==="motT")?"on ":"")+(it.kind==="photo"?"":"vid");b.style.backgroundImage="url("+it.th+")";
       b.title=it.name;b.setAttribute("aria-label",it.name+(it===sel?", selected":""));b.addEventListener("click",()=>fn(it));box.appendChild(b)})}
   const n=document.createElement("button");n.textContent="None";n.title="No motion clip";n.className="none"+(still?" on":"");n.addEventListener("click",setStill);$("motT").prepend(n);
   $("rm").disabled=items.length<2;saveSoon();
@@ -520,7 +524,7 @@ document.addEventListener("paste",e=>{if(e.clipboardData&&e.clipboardData.files.
 $("swap").onclick=()=>{if(still){say("There is no motion clip to swap with.");return}const a=pic,b=mot;mot=a;setPic(b);setMot(a)};
 $("vidPlay").onclick=()=>{playing=!playing;$("vidPlay").textContent=playing?"Pause":"Play";for(const it of [pic,mot])if(it.el.tagName==="VIDEO"){if(playing)wake(it);else it.el.pause()}};
 $("rm").onclick=()=>{if(items.length<2)return;const x=pic;items=items.filter(i=>i!==x);
-  if(x.kind==="camera")stopCam();if(x.el.tagName==="VIDEO"){x.el.pause();x.el.removeAttribute("src");x.el.remove()}gl.deleteTexture(x.t);
+  if(x.kind==="camera")stopCam();if(x.el.tagName==="VIDEO"){letGo(x.el)}gl.deleteTexture(x.t);
   const was=mot===x;setPic(items[0]);if(was&&!still)setStill();say("Removed "+x.name+".")};
 /* random pictures from a chosen folder: a shuffled deck, so nothing repeats until every photo has been dealt */
 const DEAL=6;let deck=[],pool=[],dealing=false,folderName="";
@@ -532,7 +536,7 @@ $("folderBtn").onclick=async()=>{
   useDir(h,true)};
 $("reBtn").onclick=async()=>{let ok="denied";try{ok=await dirH.requestPermission({mode:"read"})}catch(e){}
   if(ok==="granted")useDir(dirH,false);else $("folderMsg").textContent="The browser didn't allow the folder. Your saved photos still work."};
-async function listDir(h){const out=[],walk=async(d,depth)=>{for await(const e of d.values()){if(out.length>=20000)return;if(e.kind==="file"){if(isPhoto(e.name))out.push(e)}else if(depth<6&&!e.name.startsWith("."))await walk(e,depth+1)}};await walk(h,0);return out}
+async function listDir(h,want=isPhoto){const out=[],walk=async(d,depth)=>{for await(const e of d.values()){if(out.length>=20000)return;if(e.kind==="file"){if(want(e.name))out.push(e)}else if(depth<6&&!e.name.startsWith("."))await walk(e,depth+1)}};await walk(h,0);return out}
 // fresh: a newly picked folder deals photos at once; otherwise the row stays and only the deck grows
 async function useDir(h,fresh){
   $("folderMsg").textContent="Reading folder.";let l=[];try{l=await listDir(h)}catch(e){$("folderMsg").textContent="Couldn't open that folder. Your saved photos still work.";return}
@@ -621,7 +625,7 @@ let wantKey=false,bloomLeft=0,bloomGrab=false,lastKey=0;
 function keyframe(){wantKey=true}
 $("hKey").onclick=keyframe;
 $("hBloom").onclick=()=>{bloomGrab=true};
-$("hCut").onclick=()=>{const pool=items.filter(i=>i.kind!=="photo"),i=still?-1:pool.indexOf(mot);if(!pool.length){say("Add a video or use the camera to have motion to cut to.");return}setMot(pool[(i+1)%pool.length])};
+$("hCut").onclick=()=>{if(!still&&mot.mf&&MF.pool.length>1){rollClip();return}const pool=items.filter(i=>i.kind!=="photo"),i=still?-1:pool.indexOf(mot);if(!pool.length){say("Add a video or use the camera to have motion to cut to.");return}setMot(pool[(i+1)%pool.length])};
 addEventListener("keydown",e=>{if(e.metaKey||e.ctrlKey||e.altKey||e.repeat||/SELECT|TEXTAREA/.test(e.target.tagName))return;const b={k:"hKey",c:"hCut",b:"hBloom",r:"rand"}[e.key.toLowerCase()];if(b)$(b).click()});
 
 /* ---------- drag to smear ---------- */
@@ -1031,8 +1035,8 @@ async function saveBin(){
   if(saving||rec){saveT=setTimeout(saveBin,1500);return}saving=true;saveWait=0;
   // photos, list and clean-up go in as one transaction: quick, and a refresh can never catch it half done
   const write=async max=>{const fresh=[],meta={folder:folderName,items:[],samples:items.filter(i=>!i.file&&i.kind!=="camera").map(i=>i.name)},id=new Map();
-    for(const i of items){if(!i.file||(!i.sid&&i.file.size>max))continue;const k=i.sid||"item:"+(++sid);if(!i.sid)fresh.push([i,k]);id.set(i,k);meta.items.push({sid:k,name:i.name,kind:i.kind,folder:!!i.folder})}
-    meta.pic=id.get(pic)||pic.name;meta.mot=still?"None":id.get(mot)||mot.name;const live=new Set(id.values());
+    for(const i of items){if(!i.file||(!i.sid&&i.file.size>max)||(i.mf&&(i!==mot||i.file.size>1.5e8)))continue;const k=i.sid||"item:"+(++sid);if(!i.sid)fresh.push([i,k]);id.set(i,k);meta.items.push({sid:k,name:i.name,kind:i.kind,folder:!!i.folder,mf:!!i.mf})}
+    meta.pic=id.get(pic)||pic.name;meta.mot=still?"None":id.get(mot)||mot.name;meta.clips=!still&&!!mot.mf;const live=new Set(id.values());
     await kv("readwrite",o=>{for(const [i,k] of fresh)o.put(i.file,k);o.put(meta,"meta");const q=o.getAllKeys();q.onsuccess=()=>{for(const k of q.result)if(String(k).startsWith("item:")&&!live.has(k))o.delete(k)};return q});
     for(const [i,k] of fresh)i.sid=k};
   if(!forgetting)await write(4e8).catch(()=>write(3e7)).catch(()=>{});
@@ -1046,18 +1050,52 @@ async function savePool(h){
   for(let n=0;out.length<40&&l.length&&n<200;n++){let f=l.splice(Math.floor(Math.random()*l.length),1)[0];if(f.getFile)try{f=await f.getFile()}catch(e){continue}if(size+f.size>2.5e8)continue;size+=f.size;out.push(f)}
   if(!await put("pool",{name:folderName,files:out,total:pool.length}))await put("pool",{name:folderName,files:out.slice(0,8),total:pool.length});
 }
+/* a folder of motion clips: one is always loaded ahead, so a roll cuts straight to it */
+const isClip=n=>!n.startsWith(".")&&/\.(mov|mp4|m4v|webm)$/i.test(n),MF={pool:[],deck:[],dir:null,name:"",next:null,job:0,wasOn:false};
+if(!window.showDirectoryPicker&&!("webkitdirectory" in $("mfIn")))for(const i of ["mfBtn","mfNext","mfMsg"])$(i).style.display="none";
+const mfSay=t=>{$("mfMsg").textContent=t};
+function letGo(v){v.pause();const u=v.src;v.removeAttribute("src");v.load();v.remove();if(u.startsWith("blob:"))URL.revokeObjectURL(u)}
+async function readClip(){ // the deck is shuffled, and no clip repeats until all have had a turn
+  const job=++MF.job;if(MF.next){letGo(MF.next[0]);MF.next=null}
+  for(let bad=0;MF.pool.length&&bad<15;){if(!MF.deck.length){MF.deck=MF.pool.slice();for(let i=MF.deck.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[MF.deck[i],MF.deck[j]]=[MF.deck[j],MF.deck[i]]}}
+    const e=MF.deck.pop();if(MF.pool.length>1&&mot&&mot.mf&&e.name===mot.name)continue;let v=null,f=null;
+    try{f=e.getFile?await e.getFile():e;const o=openVideo(f);v=await Promise.race([o,new Promise(r=>setTimeout(()=>r(null),9000))]);if(!v)o.then(letGo,()=>{})}catch(x){}
+    if(job!==MF.job){if(v)letGo(v);return}
+    if(v){if(isFinite(v.duration)&&v.duration>6)v.currentTime=Math.random()*v.duration*.7;MF.next=[v,f];return}
+    bad++;MF.pool=MF.pool.filter(x=>x!==e);MF.deck=MF.deck.filter(x=>x!==e)}
+}
+function playClip(){const [v,f]=MF.next;MF.next=null;const it=addItem(v,f.name,"video",f);it.mf=true;setMot(it);dropDemo();
+  // keep three clips on the row; older ones are let go
+  const mine=items.filter(i=>i.mf&&i!==mot&&i!==pic);while(mine.length>2){const o=mine.shift();items=items.filter(i=>i!==o);gl.deleteTexture(o.t);if(o.g)try{o.g.disconnect()}catch(e){}letGo(o.el)}
+  paintBins();mfSay(MF.pool.length+" clips from "+MF.name+". Last dealt: "+f.name+".");readClip()}
+async function dealClip(){if(!MF.pool.length)return;if(!MF.next){mfSay("Loading a clip.");$("mfNext").disabled=true;await readClip();$("mfNext").disabled=!MF.pool.length}
+  if(MF.next)playClip();else if(!MF.pool.length)mfSay("This browser couldn't play those clips. Try MP4 (H.264).")}
+function rollClip(){if(MF.next){playClip();return}const o=items.filter(i=>i.mf&&i!==mot);if(o.length)setMot(o[Math.floor(Math.random()*o.length)])}
+async function useClips(l,name,h,play){if(!l.length){mfSay("No video clips in that folder.");return}
+  MF.pool=l;MF.deck=[];MF.name=name;MF.dir=h;$("mfRe").style.display="none";$("mfNext").disabled=false;if(h&&play)put("clips",h);if(!h)del("clips");
+  if(MF.next){letGo(MF.next[0]);MF.next=null}if(play)await dealClip();else{mfSay("Connected to "+name+": "+l.length+" clips.");readClip()}}
+$("mfBtn").onclick=async()=>{if(!window.showDirectoryPicker){$("mfIn").click();return}
+  let h;try{h=await window.showDirectoryPicker({id:"clips",mode:"read"})}catch(e){if(e.name!=="AbortError")$("mfIn").click();return}
+  mfSay("Reading folder.");try{await useClips(await listDir(h,isClip),h.name||"folder",h,true)}catch(e){mfSay("Couldn't open that folder.")}};
+$("mfIn").addEventListener("change",e=>{const l=[...e.target.files].filter(f=>isClip(f.name)),n=l.length?(l[0].webkitRelativePath||"").split("/")[0]:"";e.target.value="";useClips(l,n||"folder",null,true)});
+$("mfNext").onclick=dealClip;
+const openClips=async()=>{const l=await listDir(MF.dir,isClip).catch(()=>[]);await useClips(l,MF.dir.name||"folder",MF.dir,MF.wasOn&&still)};
+$("mfRe").onclick=async()=>{let ok="";try{ok=await MF.dir.requestPermission({mode:"read"})}catch(e){}if(ok==="granted")openClips();else mfSay("The browser didn't allow the clip folder.")};
+async function restoreClips(){const h=await get("clips");if(!h||!h.queryPermission)return;MF.dir=h;let ok="";try{ok=await h.queryPermission({mode:"read"})}catch(e){}
+  if(ok==="granted")openClips();else{$("mfRe").style.display="";$("mfRe").textContent="Reconnect "+(h.name||"clips");mfSay("Your clip folder needs one click to reconnect after a refresh.")}}
 let camWas=false;
 async function restoreBin(samples){
   const m=await get("meta"),byName={};for(const i of samples)byName[i.name]=i;let p=null,q=null;
   if(m&&m.items){
     const got=await Promise.all(m.items.map(async x=>{const f=await get(x.sid);if(!f)return null;
       const el=await Promise.race([x.kind==="video"?openVideo(f).catch(()=>null):decode(f),new Promise(r=>setTimeout(()=>r(null),8000))]);return el&&[x,f,el]}));
-    const mine=got.filter(Boolean).map(([x,f,el])=>{const i=addItem(el,x.name,x.kind,f);i.sid=x.sid;i.folder=x.folder;return i});
+    const mine=got.filter(Boolean).map(([x,f,el])=>{const i=addItem(el,x.name,x.kind,f);i.sid=x.sid;i.folder=x.folder;i.mf=!!x.mf;return i});
     if(mine.length){
       const keep=samples.filter(i=>i.kind!=="demo"&&(m.samples||[]).includes(i.name));
       for(const i of samples)if(!keep.includes(i))gl.deleteTexture(i.t);
       items=mine.concat(keep)}
     const find=n=>items.find(i=>(i.sid||i.name)===n);p=find(m.pic);q=find(m.mot);p=p||mine.find(i=>i.kind==="photo")||null}
+  MF.wasOn=!!(m&&m.clips);
   if(m&&!q){camWas=m.mot==="Camera";still=camWas||m.mot==="None"||items.every(i=>i.kind!=="demo")}
   return[p,q];
 }
@@ -1088,7 +1126,7 @@ async function start(d){
   if(!items.includes(pic))pic=items[0];if(still||!items.includes(mot))mot=pic;
   if(p||q)say(camWas?"Picked up where you left off. Your camera was the motion: press Use camera to turn it back on.":"Picked up where you left off.");
   if(camWas){$("camBtn").classList.add("primary");$("camBtn").addEventListener("click",()=>$("camBtn").classList.remove("primary"),{once:true})}
-  syncUI();resize();wake(pic);wake(mot);applyVidSound();ready=true;paintBins();requestAnimationFrame(frame);if(P.mouth)loadFaces();restoreFolder();
+  syncUI();resize();wake(pic);wake(mot);applyVidSound();ready=true;paintBins();requestAnimationFrame(frame);if(P.mouth)loadFaces();restoreFolder();restoreClips();
 }
 if(hot&&hot.ready)hot.ready(start);else start(null);
 })();
