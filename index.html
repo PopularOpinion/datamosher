@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Datamosher</title>
-<meta name="claude:search" content="A live datamosh tool for photos and videos. One clip's motion drags another picture's pixels in codec-style blocks, with bleed, bloom, swirl, push, burst and drip looks. Red, yellow and black collage planes, a black void, and stamped ruler marks sit over grainy black-and-white photography. Loads random pictures from a chosen folder. Kick drum trigger, randomize, video recording and PNG stills.">
+<meta name="claude:search" content="A live datamosh tool for photos and videos. One clip's motion drags another picture's pixels in codec-style blocks, with bleed, bloom, swirl, push, burst and drip looks. Red, yellow and black collage planes, a black void, and stamped ruler marks sit over grainy black-and-white photography. Loads random pictures from a chosen folder. Mouths are found in faces and kept on top in irregular cutouts. Kick drum trigger, randomize, video recording and PNG stills.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Martian+Mono:wght@400;700;800&display=swap">
 <style>
 :root{color-scheme:dark;--bg:#101213;--panel:#17191a;--ink:#ffecd4;--mute:#a39a8c;--line:#4a4740;--red:#ff1408;--yel:#f7c600}
@@ -109,7 +109,16 @@ input[type=color]{width:100%;height:32px;padding:0;border:1.5px solid var(--line
   <div class="row"><button id="layBtn">New layout</button></div>
   <label class="chk"><input type="checkbox" id="marks" checked> Ruler ticks, indices and vector labels</label>
 
-  <h2>05 / Print</h2>
+  <h2>05 / Mouths</h2>
+  <label class="chk"><input type="checkbox" id="mouthOn" checked> Keep mouths on top</label>
+  <p class="hint" id="mouthMsg">Face model loads when this is on.</p>
+  <div class="row"><label for="mFrom">Mouths from</label><select id="mFrom">
+    <option value="both">Picture and motion clip</option><option value="pic">Picture only</option><option value="mot">Motion clip only</option>
+  </select></div>
+  <div id="gMouth"></div>
+  <p class="hint">Each mouth sits in its own irregular cutout above everything else. Randomize reshapes and moves it.</p>
+
+  <h2>06 / Print</h2>
   <div class="row"><label for="tone">Photo</label><select id="tone">
     <option value="1">Black and white</option>
     <option value="2">Black on red</option>
@@ -119,7 +128,7 @@ input[type=color]{width:100%;height:32px;padding:0;border:1.5px solid var(--line
   <div id="gPrint"></div>
   <div class="cols"><label>Red<input type="color" id="cRed"></label><label>Yellow<input type="color" id="cYel"></label><label>Black<input type="color" id="cBlk"></label><label>White<input type="color" id="cWht"></label></div>
 
-  <h2>06 / Audio trigger</h2>
+  <h2>07 / Audio trigger</h2>
   <label class="btn" for="audFile" style="display:block" tabindex="0">Add audio loop</label>
   <input id="audFile" type="file" accept="audio/*,.mp3,.wav,.m4a,.aif,.aiff,.ogg,.flac" hidden>
   <p class="hint" id="audName">No audio loaded.</p>
@@ -141,7 +150,7 @@ input[type=color]{width:100%;height:32px;padding:0;border:1.5px solid var(--line
   <label class="chk"><input type="checkbox" id="autoOn"> No audio: trigger to tempo</label>
   <div class="sl"><div class="top"><span>Tempo</span><span class="val" id="bpmVal">120 BPM</span></div><input type="range" id="bpm" min="20" max="200" value="120" aria-label="Tempo"></div>
 
-  <h2>07 / Frame and record</h2>
+  <h2>08 / Frame and record</h2>
   <div class="row"><label for="aspect">Frame</label><select id="aspect">
     <option value="orig">Picture's shape</option><option value="16:9">16:9 wide</option><option value="9:16">9:16 tall</option><option value="1:1">1:1 square</option>
   </select></div>
@@ -153,7 +162,7 @@ input[type=color]{width:100%;height:32px;padding:0;border:1.5px solid var(--line
   <div class="row"><button class="primary" id="rec">Record</button></div>
   <p class="hint" id="recMsg">Records exactly what you see, at the long side above.</p>
 
-  <h2>08 / Still</h2>
+  <h2>09 / Still</h2>
   <div class="row"><label for="expK">Size</label><select id="expK"><option value="1">1x</option><option value="2" selected>2x</option><option value="3">3x</option></select></div>
   <div class="row"><button class="primary" id="export">Save PNG</button><button id="reset">Reset all</button></div>
   <p class="hint" id="expMsg">Blocks stay hard-edged when enlarged.</p>
@@ -236,6 +245,8 @@ void main(){
 }</script>
 <script type="x" id="sShow">
 uniform sampler2D st,pic,cur,mk;uniform vec2 res,outRes;uniform float tone,con,bri,grain,gt,k;uniform vec3 R,Y,B,W;
+uniform sampler2D rp,rm;uniform vec2 uMV[28];uniform vec4 uMO[4];uniform vec4 uMS;uniform int uMN;
+bool inMouth(int m,vec2 p){bool c=false;int j=6;for(int i=0;i<7;i++){vec2 a=uMV[m*7+i],b=uMV[m*7+j];if((a.y>p.y)!=(b.y>p.y)&&p.x<(b.x-a.x)*(p.y-a.y)/(b.y-a.y)+a.x)c=!c;j=i;}return c;}
 vec3 pr(vec3 c,vec2 p){
   float g=(h1(vec3(floor(p*res/1.5),gt))+h1(vec3(floor(p*res/2.6)+40.,gt))-1.);
   c=(c-.5)*con+.5+bri;float l=clamp(lum(c),0.,1.);
@@ -250,6 +261,9 @@ void main(){
   vec3 q=c.a>.9?pr(c.rgb,u):c.a>.5?R:c.a>.2?Y:B;
   for(int i=0;i<uPN;i++){float kd=uPA[i].y;if(kd<2.5&&inPanel(i,p,res)){vec2 s=clamp(u+uPA[i].zw,0.,1.);q=kd<1.5?pr(texture(pic,s).rgb,u):pr(texture(cur,s).rgb,u);}}
   vec4 m=texture(mk,u);q=mix(q,m.rgb/max(m.a,.001),m.a);
+  // mouths go last, read from the untouched source frame so nothing can cover or crop them
+  for(int i=0;i<uMN;i++)if(inMouth(i,p)){bool a=uMO[i].z<.5;vec2 s=(u-uMO[i].xy-.5)*(a?uMS.xy:uMS.zw)+.5;
+    q=(s.x<0.||s.y<0.||s.x>1.||s.y>1.)?B:pr(a?texture(rp,s).rgb:texture(rm,s).rgb,u);}
   o=vec4(q,1.);
 }</script>
 
@@ -267,7 +281,7 @@ view.addEventListener("webglcontextlost",e=>{e.preventDefault();fatal("The graph
 /* ---------- parameters ---------- */
 const DEF={type:"bleed",follow:100,hold:0,tail:60,blockP:4,speed:30,chaos:0,ghost:12,heal:0.2,auto:7,
   swirl:0,push:0,pang:15,burst:0,drip:0,
-  cx:62,cy:44,vsize:34,pull:20,flats:2,clean:2,tilt:50,ink:12,seed:11,marks:1,
+  cx:62,cy:44,vsize:34,pull:20,flats:2,clean:2,tilt:50,ink:12,seed:11,marks:1,mouth:1,mFrom:"both",mShape:7,mSize:140,mX:0,mY:0,
   tone:"1",con:135,bri:4,grain:18,cRed:"#ff1408",cYel:"#f7c600",cBlk:"#101213",cWht:"#ffecd4",aspect:"16:9",size:"1280"};
 let P=Object.assign({},DEF);
 const VKEYS=["follow","hold","tail","chaos","ghost","heal","swirl","push","pang","burst","drip"];
@@ -285,9 +299,10 @@ const G={
  gVec:[["follow","Clip motion",0,500,5,"%",[40,320]],["hold","Repeat each motion",0,120,1," fr",[0,70]],["tail","Motion lingers",0,98,1,"%",[0,95]],["blockP","Block size",1,7,1," px",[3,5]],["speed","Mosh speed",4,60,1," /s"],["chaos","Vector chaos",0,100,1,"%",[0,45]],["ghost","Ghost of motion clip",0,100,1,"%",[0,40]],["heal","Blocks healing",0,20,0.1,"%",[0.1,2.5]],["auto","Fresh picture every",0,30,1," s"]],
  gForce:[["swirl","Swirl",-16,16,1,"%",[-16,16]],["push","Push",0,100,1,"%",[10,60]],["pang","Push angle",0,360,15,"°",[0,360]],["burst","Burst / implode",-100,100,1,"%",[-40,50]],["drip","Drip",0,100,1,"%",[20,80]]],
  gCol:[["flats","Flat red and yellow planes",0,4,1,"",[0,4]],["clean","Clean photo panels",0,4,1,"",[0,3]],["tilt","Chance of 15° tilt",0,100,5,"%"],["ink","Color where it moves",0,100,1,"%",[0,60]],["vsize","Black void size",0,100,1,"%",[0,60]],["pull","Void pull",-100,100,1,"%",[-20,70]],["cx","Center X",0,100,1,"%",[20,80]],["cy","Center Y",0,100,1,"%",[20,80]]],
+ gMouth:[["mShape","Cutout shape",1,60,1,"",[1,60]],["mSize","Cutout size",100,300,1,"%",[110,220]],["mX","Shift X",-50,50,1,"%",[-30,30]],["mY","Shift Y",-50,50,1,"%",[-30,30]]],
  gPrint:[["con","Contrast",40,300,5,"%",[100,200]],["bri","Brightness",-50,50,1,"%",[-10,15]],["grain","Grain",0,100,1,"%",[10,50]]]
 };
-const LAYK={flats:1,clean:1,tilt:1,vsize:1,cx:1,cy:1,seed:1},SEL=["tone","cRed","cYel","cBlk","cWht","aspect","size"];
+const LAYK={flats:1,clean:1,tilt:1,vsize:1,cx:1,cy:1,seed:1},SEL=["tone","mFrom","cRed","cYel","cBlk","cWht","aspect","size"];
 const inputs={};
 for(const g in G)for(const d of G[g]){
   const k=d[0],w=document.createElement("div");w.className="sl";
@@ -303,7 +318,7 @@ for(const k of SEL)$(k).addEventListener("input",()=>{
   if((k==="aspect"||k==="size")&&rec){$(k).value=P[k];recSay("Stop recording before changing the frame.");return}
   P[k]=$(k).value;if(k==="aspect"||k==="size")resize()});
 $("marks").addEventListener("change",()=>{P.marks=$("marks").checked?1:0;markT=0});
-function syncUI(){for(const k in inputs){inputs[k].inp.value=P[k];inputs[k].show()}for(const k of SEL)$(k).value=P[k];$("marks").checked=!!P.marks;markType()}
+function syncUI(){for(const k in inputs){inputs[k].inp.value=P[k];inputs[k].show()}for(const k of SEL)$(k).value=P[k];$("marks").checked=!!P.marks;$("mouthOn").checked=!!P.mouth;markType()}
 for(const k in TYPES){const b=document.createElement("button");b.textContent=TYPES[k][0];b.dataset.k=k;
   b.addEventListener("click",()=>{push();Object.assign(P,V0,TYPES[k][2]);P.type=k;bloomLeft=0;syncUI();keyframe()});$("types").appendChild(b)}
 function markType(){const t=TYPES[P.type],full=Object.assign({},V0,t[2]),same=VKEYS.every(k=>P[k]===full[k]);
@@ -526,7 +541,8 @@ function upload(it){
   try{gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,e)}catch(x){return false}
   it.up=true;return true;
 }
-function crop(it,out){const d=dims(it),a=d[0]/d[1],b=W/H;run(PR.copy,out,{t:it.t,sc:a>b?[b/a,1]:[1,a/b]})}
+function cropSc(it){const d=dims(it),a=d[0]/d[1],b=W/H;return a>b?[b/a,1]:[1,a/b]}
+function crop(it,out){run(PR.copy,out,{t:it.t,sc:cropSc(it)})}
 
 /* ---------- sample motion clip: moon and rocket on the move ---------- */
 let demoMoon,demoRocket;
@@ -577,8 +593,84 @@ function step(){
 }
 const rgb=h=>{const n=parseInt(h.slice(1),16);return[(n>>16)/255,(n>>8&255)/255,(n&255)/255]};
 function show(){
-  run(PR.show,null,Object.assign({st:B.s0.t,pic:B.pic.t,cur:B.cur.t,mk:mkT,res:[W,H],tone:+P.tone,con:P.con/100,bri:P.bri/100,grain:P.grain/100,gt:tick%97,R:rgb(P.cRed),Y:rgb(P.cYel),B:rgb(P.cBlk),W:rgb(P.cWht)},panelU()));
+  run(PR.show,null,Object.assign({st:B.s0.t,pic:B.pic.t,cur:B.cur.t,mk:mkT,res:[W,H],tone:+P.tone,con:P.con/100,bri:P.bri/100,grain:P.grain/100,gt:tick%97,R:rgb(P.cRed),Y:rgb(P.cYel),B:rgb(P.cBlk),W:rgb(P.cWht)},panelU(),mouthU()));
 }
+
+/* ---------- mouths: face landmarks (MediaPipe), each in its own cutout. Shapes match the Halftone Slicer ---------- */
+const shapeMemo={};
+function cornerAngles(p){
+  var n=p.length,out=[],i,a,b,c,v1x,v1y,v2x,v2y;
+  for(i=0;i<n;i++){a=p[(i+n-1)%n];b=p[i];c=p[(i+1)%n];
+    v1x=a[0]-b[0];v1y=a[1]-b[1];v2x=c[0]-b[0];v2y=c[1]-b[1];
+    out.push(Math.acos((v1x*v2x+v1y*v2y)/(Math.sqrt(v1x*v1x+v1y*v1y)*Math.sqrt(v2x*v2x+v2y*v2y)))*180/Math.PI)}
+  return out;
+}
+function inside(q,p){var c=false,i,j,n=p.length;for(i=0,j=n-1;i<n;j=i++){if((p[i][1]>q[1])!==(p[j][1]>q[1])&&q[0]<(p[j][0]-p[i][0])*(q[1]-p[i][1])/(p[j][1]-p[i][1])+p[i][0])c=!c}return c}
+function makeShape(seed){
+  if(shapeMemo[seed])return shapeMemo[seed];
+  var r=rng(seed*7919+13),tries,quad,ang,i,ok,best=null;
+  for(tries=0;tries<400&&!best;tries++){
+    // four-sided body: one long spike corner plus three blunt corners
+    var base=[0,90+(r()-0.5)*50,180+(r()-0.5)*60,270+(r()-0.5)*50];
+    quad=base.map(function(d,k){var rad=k===0?1.4+r()*0.9:0.6+r()*0.5,t=d*Math.PI/180;return[Math.cos(t)*rad,Math.sin(t)*rad]});
+    ang=cornerAngles(quad);ok=ang[0]>=22&&ang[0]<=68;
+    for(i=1;i<4;i++)if(ang[i]<96||ang[i]>170)ok=false;
+    if(!ok)continue;
+    // right-angle notch: a and b on one side, q on the half circle over ab (Thales), pointing inward
+    var e=Math.floor(r()*4),A=quad[e],B=quad[(e+1)%4],dx=B[0]-A[0],dy=B[1]-A[1],len=Math.sqrt(dx*dx+dy*dy);
+    var wd=0.3+r()*0.22,t0=0.14+r()*(0.72-wd),a=[A[0]+dx*t0,A[1]+dy*t0],b=[A[0]+dx*(t0+wd),A[1]+dy*(t0+wd)];
+    var ux=dx/len,uy=dy/len,nx=-uy,ny=ux,cx=(quad[0][0]+quad[1][0]+quad[2][0]+quad[3][0])/4,cy=(quad[0][1]+quad[1][1]+quad[2][1]+quad[3][1])/4;
+    var mx=(a[0]+b[0])/2,my=(a[1]+b[1])/2;if((cx-mx)*nx+(cy-my)*ny<0){nx=-nx;ny=-ny}
+    var phi=(55+r()*70)*Math.PI/180,rad2=wd*len/2,q=[mx+rad2*(Math.cos(phi)*ux+Math.sin(phi)*nx),my+rad2*(Math.cos(phi)*uy+Math.sin(phi)*ny)];
+    // keep the notch well inside the body
+    var q2=[mx+(q[0]-mx)*1.6,my+(q[1]-my)*1.6];
+    if(!inside(q,quad)||!inside(q2,quad))continue;
+    best=[];for(i=0;i<4;i++){best.push(quad[i]);if(i===e){best.push(a,q,b)}}
+  }
+  if(!best)best=[[2,0],[0.1,0.8],[-0.8,0.1],[-0.45,-0.35],[-0.25,0.05],[0.1,-0.3],[0.1,-0.75]];
+  var out={pts:best,rot:r()*Math.PI*2,x:0.18+r()*0.64,y:0.18+r()*0.64};
+  shapeMemo[seed]=out;return out;
+}
+const MP={lm:null,loading:false,last:0,lips:[61,146,91,181,84,17,314,405,321,375,291,409,270,269,267,0,37,39,40,185]};
+const mouthMsg=t=>{if($("mouthMsg").textContent!==t)$("mouthMsg").textContent=t};
+async function loadFaces(){
+  if(MP.lm||MP.loading)return;MP.loading=true;mouthMsg("Loading face model.");
+  const base="https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0",model="https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task";
+  try{const m=await import(base+"/vision_bundle.mjs"),fs=await m.FilesetResolver.forVisionTasks(base+"/wasm");
+    const make=d=>m.FaceLandmarker.createFromOptions(fs,{baseOptions:{modelAssetPath:model,delegate:d},runningMode:"IMAGE",numFaces:4});
+    MP.lm=await make("GPU").catch(()=>make("CPU"));mouthMsg("Face model ready.")}
+  catch(e){mouthMsg("Couldn't load the face model ("+((e&&e.message)||"blocked")+").")}
+  MP.loading=false;
+}
+const mouthSrc=()=>P.mFrom==="pic"?[pic]:P.mFrom==="mot"?[mot]:pic===mot?[pic]:[pic,mot];
+function detectTick(now){
+  if(!P.mouth||!MP.lm||now-MP.last<90)return;
+  // photos are read once and remembered; moving sources take turns
+  const todo=mouthSrc().filter(it=>it.kind!=="demo"&&(it.kind==="photo"?!it.faces:it.el.readyState>=2&&it.el.currentTime!==it.fT));
+  if(todo.length){todo.sort((a,b)=>(a.fAt||0)-(b.fAt||0));const it=todo[0];MP.last=it.fAt=now;it.fT=it.el.currentTime;
+    let got=[];try{got=(MP.lm.detect(it.el).faceLandmarks||[]).map(p=>{let x0=1,y0=1,x1=0,y1=0;for(const i of MP.lips){const q=p[i];if(q){x0=Math.min(x0,q.x);x1=Math.max(x1,q.x);y0=Math.min(y0,q.y);y1=Math.max(y1,q.y)}}return[x0,y0,x1,y1]}).filter(f=>f[2]>f[0]&&f[3]>f[1])}catch(e){}
+    const old=it.faces||[];
+    if(got.length){ // ease toward the new spot so the cutout doesn't jitter
+      it.faces=got.map(f=>{const o=old.find(o=>Math.hypot(o[0]-f[0],o[1]-f[1])<.08);return o&&it.kind!=="photo"?f.map((v,i)=>o[i]+(v-o[i])*.6):f});it.seen=now}
+    else if(it.kind==="photo"||now-(it.seen||0)>500)it.faces=[];
+  }
+  const n=mouthSrc().reduce((s,i)=>s+(i.faces||[]).length,0);mouthMsg(n?(n===1?"1 mouth found.":n+" mouths found."):"No mouth found.");
+}
+function mouthU(){
+  const v=new Float32Array(56),o=new Float32Array(16),sp=cropSc(pic),sm=cropSc(mot);let n=0;
+  if(P.mouth)for(const it of mouthSrc()){const sc=it===pic?sp:sm;for(const f of it.faces||[]){if(n>3)break;
+    const X=x=>((x-.5)/sc[0]+.5)*W,Y=y=>((y-.5)/sc[1]+.5)*H,cx=(X(f[0])+X(f[2]))/2,cy=(Y(f[1])+Y(f[3]))/2,hw=(X(f[2])-X(f[0]))/2*1.15,hh=(Y(f[3])-Y(f[1]))/2*1.3;
+    const sh=makeShape(P.mShape+100+n*7),c=Math.cos(sh.rot),s=Math.sin(sh.rot),poly=sh.pts.map(p=>[p[0]*c-p[1]*s,p[0]*s+p[1]*c]);
+    const edge=[[-hw,-hh],[hw,-hh],[hw,hh],[-hw,hh],[0,-hh],[0,hh],[-hw,0],[hw,0]];
+    // grow the cutout until the whole mouth fits inside it, then apply the size slider
+    let k=Math.max(hw,hh)*.4,t=0;while(!edge.every(q=>inside([q[0]/k,q[1]/k],poly))&&t++<320)k*=1.02;k*=P.mSize/100;
+    // the shift can never push a mouth off the picture
+    const fit=(c,h,m)=>2*h>m?m/2:clamp(c,h,m-h),dx=fit(cx+P.mX/100*W,hw,W),dy=fit(cy+P.mY/100*H,hh,H);
+    poly.forEach((p,i)=>{v[(n*7+i)*2]=dx+p[0]*k;v[(n*7+i)*2+1]=dy+p[1]*k});
+    o.set([(dx-cx)/W,(dy-cy)/H,it===pic?0:1,0],n*4);n++}}
+  return{uMV:v,uMO:o,uMS:[...sp,...sm],uMN:n,rp:pic.t,rm:mot.t};
+}
+$("mouthOn").addEventListener("change",()=>{P.mouth=$("mouthOn").checked?1:0;if(P.mouth){if(MP.lm)mouthMsg("Face model ready.");else loadFaces()}else mouthMsg("Off.")});
 
 /* ---------- vector readback, so the labels show true numbers ---------- */
 const rb={buf:gl.createBuffer(),sync:null,data:null,w:0,h:0};
@@ -634,7 +726,7 @@ let last=0,acc=0,sleepT=0;
 function frame(now){
   requestAnimationFrame(frame);
   if(!pic||gl.isContextLost())return;
-  kickTick();autoTick(now);
+  kickTick();autoTick(now);detectTick(now);
   const dt=Math.min(.1,(now-last)/1000||0);last=now;acc+=dt*P.speed;
   let n=Math.min(2,Math.floor(acc));acc-=Math.floor(acc);
   if(!n&&!layDirty)return;
@@ -737,7 +829,7 @@ async function start(d){
   const clip=document.createElement("canvas");clip.width=640;clip.height=360;
   drawDemo({el:clip,n:20});
   const a=addItem(c,"Sample: coffee","photo");addItem(m,"Sample: moon","photo");addItem(r,"Sample: rocket","photo");const b=addItem(clip,"Sample clip: moon and rocket","demo");
-  pic=a;mot=b;syncUI();resize();paintBins();requestAnimationFrame(frame);
+  pic=a;mot=b;syncUI();resize();paintBins();requestAnimationFrame(frame);if(P.mouth)loadFaces();
 }
 if(hot&&hot.ready)hot.ready(start);else start(null);
 })();
