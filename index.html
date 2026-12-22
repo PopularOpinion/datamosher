@@ -324,7 +324,7 @@ view.addEventListener("webglcontextlost",e=>{e.preventDefault();fatal("The graph
 /* ---------- parameters ---------- */
 const DEF={type:"bleed",follow:85,hold:22,tail:41,blockP:4,speed:30,chaos:22,ghost:16,heal:0.5,auto:7,
   swirl:-3,push:3,pang:180,burst:3,drip:0,
-  cx:67,cy:58,vsize:37,pull:47,flats:1,clean:1,tilt:50,ink:40,seed:11,card:1,cardS:60,rulers:0,vlines:0,mouth:1,mFrom:"both",mWhen:"voice",mFade:0.75,rev:2,mShape:38,mEvery:2,mSize:200,mX:9,mY:4,
+  cx:67,cy:58,vsize:37,pull:47,flats:1,clean:1,tilt:50,ink:40,seed:11,card:1,cardS:60,rulers:0,vlines:0,mouth:1,mFrom:"both",mWhen:"voice",mFade:0.75,hat:45,rev:2,mShape:38,mEvery:2,mSize:200,mX:9,mY:4,
   tone:"0",con:170,bri:-2,grain:38,gBg:0,cRed:"#ff1408",cYel:"#f7c600",cBlk:"#101213",cWht:"#ffecd4",cCard:"#ffeab8",aspect:"16:9",size:"1280"};
 let P=Object.assign({},DEF),mine=null;
 const VKEYS=["follow","hold","tail","chaos","ghost","heal","swirl","push","pang","burst","drip"];
@@ -342,7 +342,7 @@ const G={
  gVec:[["follow","Clip motion",0,500,5,"%",[40,320]],["hold","Repeat each motion",0,120,1," fr",[0,70]],["tail","Motion lingers",0,98,1,"%",[0,95]],["blockP","Block size",1,7,1," px",[3,5]],["speed","Mosh speed",4,60,1," /s"],["chaos","Vector chaos",0,100,1,"%",[0,45]],["ghost","Ghost of motion clip",0,100,1,"%",[0,40]],["heal","Blocks healing",0,20,0.1,"%",[0.1,2.5]],["auto","Fresh picture every",0,30,1," s"]],
  gForce:[["swirl","Swirl",-16,16,1,"%",[-16,16]],["push","Push",0,100,1,"%",[10,60]],["pang","Push angle",0,360,15,"°",[0,360]],["burst","Burst / implode",-100,100,1,"%",[-40,50]],["drip","Drip",0,100,1,"%",[20,80]]],
  gCol:[["flats","Flat red and yellow planes",0,4,1,"",[0,4]],["clean","Clean photo panels",0,4,1,"",[0,3]],["tilt","Chance of 15° tilt",0,100,5,"%"],["ink","Color where it moves",0,100,1,"%",[0,60]],["vsize","Black void size",0,100,1,"%",[0,60]],["pull","Void pull",-100,100,1,"%",[-20,70]],["cx","Center X",0,100,1,"%",[20,80]],["cy","Center Y",0,100,1,"%",[20,80]],["cardS","Library card size",10,150,5,"%"]],
- gMouth:[["mFade","Fade out after voice",0,5,0.05," s"],["mEvery","New random shape every",0,10,0.5," s"],["mShape","Cutout shape",1,60,1,""],["mSize","Cutout size",100,300,1,"%",[110,220]],["mX","Shift X",-50,50,1,"%",[-30,30]],["mY","Shift Y",-50,50,1,"%",[-30,30]]],
+ gMouth:[["mFade","Fade out after voice",0,5,0.05," s"],["mEvery","New random shape every",0,10,0.5," s"],["hat","Chance of showing the hat",0,100,5,"%"],["mShape","Cutout shape",1,60,1,""],["mSize","Cutout size",100,300,1,"%",[110,220]],["mX","Shift X",-50,50,1,"%",[-30,30]],["mY","Shift Y",-50,50,1,"%",[-30,30]]],
  gPrint:[["con","Contrast",40,300,5,"%",[100,200]],["bri","Brightness",-50,50,1,"%",[-10,15]],["gBg","Background grain",0,100,1,"%"],["grain","Mouth grain",0,100,1,"%",[20,60]]]
 };
 const LAYK={flats:1,clean:1,tilt:1,vsize:1,cx:1,cy:1,seed:1},SEL=["tone","mFrom","mWhen","cRed","cYel","cBlk","cWht","cCard","aspect","size"];
@@ -727,7 +727,10 @@ function detectTick(now){
   // photos are read once and remembered; moving sources take turns
   const todo=mouthSrc().filter(it=>it.kind!=="demo"&&(it.kind==="photo"?!it.faces:it.el.readyState>=2&&it.el.currentTime!==it.fT));
   if(todo.length){todo.sort((a,b)=>(a.fAt||0)-(b.fAt||0));const it=todo[0];MP.last=it.fAt=now;it.fT=it.el.currentTime;
-    let got=[];try{got=(MP.lm.detect(it.el).faceLandmarks||[]).map(p=>{let x0=1,y0=1,x1=0,y1=0;for(const i of MP.lips){const q=p[i];if(q){x0=Math.min(x0,q.x);x1=Math.max(x1,q.x);y0=Math.min(y0,q.y);y1=Math.max(y1,q.y)}}return[x0,y0,x1,y1]}).filter(f=>f[2]>f[0]&&f[3]>f[1])}catch(e){}
+    let got=[];try{got=(MP.lm.detect(it.el).faceLandmarks||[]).map(p=>{let x0=1,y0=1,x1=0,y1=0;for(const i of MP.lips){const q=p[i];if(q){x0=Math.min(x0,q.x);x1=Math.max(x1,q.x);y0=Math.min(y0,q.y);y1=Math.max(y1,q.y)}}
+      // hat: carry the line from chin to hairline on upward by two thirds of a face
+      const top=p[10],chin=p[152],s1=p[234],s2=p[454];if(!top||!chin||!s1||!s2)return[x0,y0,x1,y1,(x0+x1)/2,y0,0];
+      return[x0,y0,x1,y1,clamp(top.x+(top.x-chin.x)*.6,0,1),clamp(top.y+(top.y-chin.y)*.68,0,1),Math.hypot(s1.x-s2.x,(s1.y-s2.y)*.5)]}).filter(f=>f[2]>f[0]&&f[3]>f[1])}catch(e){}
     const old=it.faces||[];
     if(got.length){ // ease toward the new spot so the cutout doesn't jitter
       it.faces=got.map(f=>{const o=old.find(o=>Math.hypot(o[0]-f[0],o[1]-f[1])<.08);return o&&it.kind!=="photo"?f.map((v,i)=>o[i]+(v-o[i])*.6):f});it.seen=now}
@@ -748,14 +751,20 @@ function mouthU(){
   const v=new Float32Array(56),o=new Float32Array(16),sp=cropSc(pic),sm=cropSc(mot);let n=0;
   if(P.mouth&&!mouthHidden())for(const it of mouthSrc()){const sc=it===pic?sp:sm;for(const f of it.faces||[]){if(n>3)break;
     const X=x=>((x-.5)/sc[0]+.5)*W,Y=y=>((y-.5)/sc[1]+.5)*H,cx=(X(f[0])+X(f[2]))/2,cy=(Y(f[1])+Y(f[3]))/2,hw=(X(f[2])-X(f[0]))/2*1.15,hh=(Y(f[3])-Y(f[1]))/2*1.3;
-    const sh=makeShape(P.mShape+100+n*7),c=Math.cos(sh.rot),s=Math.sin(sh.rot),poly=sh.pts.map(p=>[p[0]*c-p[1]*s,p[0]*s+p[1]*c]);
-    const edge=[[-hw,-hh],[hw,-hh],[hw,hh],[-hw,hh],[0,-hh],[0,hh],[-hw,0],[hw,0]];
-    // grow the cutout until the whole mouth fits inside it, then apply the size slider
-    let k=Math.max(hw,hh)*.4,t=0;while(!edge.every(q=>inside([q[0]/k,q[1]/k],poly))&&t++<320)k*=1.02;k*=P.mSize/100;
-    // the shift can never push a mouth off the picture
-    const fit=(c,h,m)=>2*h>m?m/2:clamp(c,h,m-h),dx=fit(cx+P.mX/100*W,hw,W),dy=fit(cy+P.mY/100*H,hh,H);
-    poly.forEach((p,i)=>{v[(n*7+i)*2]=dx+p[0]*k;v[(n*7+i)*2+1]=dy+p[1]*k});
-    o.set([(dx-cx)/W,(dy-cy)/H,it===pic?0:1,0],n*4);n++}}
+    const turned=q=>{const sh=makeShape(q),c=Math.cos(sh.rot),s=Math.sin(sh.rot);return sh.pts.map(p=>[p[0]*c-p[1]*s,p[0]*s+p[1]*c])};
+    // some shapes are tall ones that take in everything from the mouth up to the hat
+    const hx=X(f[4]),hy=Y(f[5]),hr=(X(f[6])-X(0))*.42,tall=hy<cy-hh*1.5&&rng(P.mShape*131+n*17)()*100<P.hat;
+    const L=tall?Math.min(cx-hw,hx-hr):cx-hw,Rr=tall?Math.max(cx+hw,hx+hr):cx+hw,T=tall?hy:cy-hh,Bt=cy+hh,ux=(L+Rr)/2,uy=(T+Bt)/2,uw=(Rr-L)/2,uh=(Bt-T)/2;
+    // every one of these has to be inside; a tall shape is stretched to the head's proportions first
+    const must=[[cx-hw,cy-hh],[cx+hw,cy-hh],[cx+hw,cy+hh],[cx-hw,cy+hh],[cx,cy-hh],[cx,cy+hh],[cx-hw,cy],[cx+hw,cy]];if(tall)must.push([hx-hr,hy],[hx,hy],[hx+hr,hy],[(cx+hx)/2-hr*.7,(cy+hy)/2],[(cx+hx)/2+hr*.7,(cy+hy)/2]);
+    const sx=tall?uw:Math.max(uw,uh),sy=tall?uh:Math.max(uw,uh);
+    let poly,k;
+    // a notch can land right on the mouth, and then no size works: move on to a shape that fits snugly
+    for(let a=0;a<8;a++){poly=turned(P.mShape+100+n*7+a*211);k=.6;while(k<3.2&&!must.every(q=>inside([(q[0]-ux)/sx/k,(q[1]-uy)/sy/k],poly)))k*=1.03;if(k<(tall?2.6:3.2))break}k*=tall?1+(P.mSize/100-1)*.12:P.mSize/100;
+    // the shift can never push the mouth, or the hat when it shows, off the picture
+    const fit=(c,h,m)=>2*h>m?m/2:clamp(c,h,m-h),dx=fit(ux+P.mX/100*W,uw,W),dy=fit(uy+P.mY/100*H,uh,H);
+    poly.forEach((p,i)=>{v[(n*7+i)*2]=dx+p[0]*k*sx;v[(n*7+i)*2+1]=dy+p[1]*k*sy});
+    o.set([(dx-ux)/W,(dy-uy)/H,it===pic?0:1,0],n*4);n++}}
   return{uMV:v,uMO:o,uMS:[...sp,...sm],uMN:n,uMA:mouthAlpha(),rp:pic.t,rm:mot.t};
 }
 $("mouthOn").addEventListener("change",()=>{P.mouth=$("mouthOn").checked?1:0;if(P.mouth){if(MP.lm)mouthMsg("Face model ready.");else loadFaces()}else mouthMsg("Off.")});
