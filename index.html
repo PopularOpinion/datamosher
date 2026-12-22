@@ -56,8 +56,8 @@ input[type=color]{width:100%;height:32px;padding:0;border:1.5px solid var(--line
 #motT button.on{outline-color:var(--yel)}
 .thumbs button.vid::after{content:"";position:absolute;right:3px;bottom:3px;border:5px solid transparent;border-left:8px solid var(--ink);border-right:0}
 .hint{color:var(--mute);margin:6px 0 0}
-#kickDot{flex:none;width:18px;height:18px;border:1.5px solid var(--mute)}
-#kickDot.hit{background:var(--red);border-color:var(--red)}
+.dot{flex:none;width:18px;height:18px;border:1.5px solid var(--mute)}
+.dot.hit{background:var(--red);border-color:var(--red)}
 #saveBox{position:fixed;inset:0;background:rgba(0,0,0,.88);display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:20px;z-index:9}
 #saveBox img,#saveBox video{max-width:100%;max-height:76vh}
 #take{display:flex;gap:16px;align-items:center;flex:none;width:100%;height:30%;border-top:1.5px solid var(--line);padding-top:16px}
@@ -124,6 +124,10 @@ input[type=color]{width:100%;height:32px;padding:0;border:1.5px solid var(--line
   <h2>05 / Mouths</h2>
   <label class="chk"><input type="checkbox" id="mouthOn" checked> Keep mouths on top</label>
   <p class="hint" id="mouthMsg">Face model loads when this is on.</p>
+  <div class="row"><label for="mWhen">Show mouths</label><select id="mWhen">
+    <option value="voice">When a voice is heard</option><option value="always">Always</option>
+  </select><span class="dot" id="voiceDot" title="Voice heard"></span></div>
+  <div class="sl"><div class="top"><span>Voice sensitivity</span><span class="val" id="vsensVal">50</span></div><input type="range" id="vsens" min="1" max="100" value="50" aria-label="Voice sensitivity"></div>
   <div class="row"><label for="mFrom">Mouths from</label><select id="mFrom">
     <option value="both">Picture and motion clip</option><option value="pic">Picture only</option><option value="mot">Motion clip only</option>
   </select></div>
@@ -144,8 +148,9 @@ input[type=color]{width:100%;height:32px;padding:0;border:1.5px solid var(--line
   <label class="btn" for="audFile" style="display:block" tabindex="0">Add audio loop</label>
   <input id="audFile" type="file" accept="audio/*,.mp3,.wav,.m4a,.aif,.aiff,.ogg,.flac" hidden>
   <p class="hint" id="audName">No audio loaded.</p>
-  <div class="row"><button class="primary" id="audPlay" disabled>Play loop</button><span id="kickDot" title="Kick detected"></span></div>
-  <label class="chk"><input type="checkbox" id="vidSound" checked> Play the motion clip's sound (also drives the kick)</label>
+  <div class="row"><button class="primary" id="audPlay" disabled>Play loop</button><span class="dot" id="kickDot" title="Kick detected"></span></div>
+  <p class="hint" id="kickMsg"></p>
+  <label class="chk"><input type="checkbox" id="vidSound" checked> Play the video clip's sound (also drives the kick)</label>
   <div class="row"><label for="kickDo">Kick does</label><select id="kickDo">
     <option value="hKey">Fresh picture</option>
     <option value="hCut">Cut motion</option>
@@ -303,7 +308,7 @@ view.addEventListener("webglcontextlost",e=>{e.preventDefault();fatal("The graph
 /* ---------- parameters ---------- */
 const DEF={type:"bleed",follow:100,hold:0,tail:60,blockP:4,speed:30,chaos:0,ghost:12,heal:0.2,auto:7,
   swirl:0,push:0,pang:15,burst:0,drip:0,
-  cx:62,cy:44,vsize:34,pull:20,flats:2,clean:2,tilt:50,ink:12,seed:11,card:1,rulers:0,vlines:0,mouth:1,mFrom:"both",mShape:7,mEvery:2,mSize:140,mX:0,mY:0,
+  cx:62,cy:44,vsize:34,pull:20,flats:2,clean:2,tilt:50,ink:12,seed:11,card:1,rulers:0,vlines:0,mouth:1,mFrom:"both",mWhen:"voice",mShape:7,mEvery:2,mSize:140,mX:0,mY:0,
   tone:"1",con:135,bri:4,grain:18,cRed:"#ff1408",cYel:"#f7c600",cBlk:"#101213",cWht:"#ffecd4",aspect:"16:9",size:"1280"};
 let P=Object.assign({},DEF);
 const VKEYS=["follow","hold","tail","chaos","ghost","heal","swirl","push","pang","burst","drip"];
@@ -324,7 +329,7 @@ const G={
  gMouth:[["mEvery","New random shape every",0,10,0.5," s"],["mShape","Cutout shape",1,60,1,""],["mSize","Cutout size",100,300,1,"%",[110,220]],["mX","Shift X",-50,50,1,"%",[-30,30]],["mY","Shift Y",-50,50,1,"%",[-30,30]]],
  gPrint:[["con","Contrast",40,300,5,"%",[100,200]],["bri","Brightness",-50,50,1,"%",[-10,15]],["grain","Grain",0,100,1,"%",[10,50]]]
 };
-const LAYK={flats:1,clean:1,tilt:1,vsize:1,cx:1,cy:1,seed:1},SEL=["tone","mFrom","cRed","cYel","cBlk","cWht","aspect","size"];
+const LAYK={flats:1,clean:1,tilt:1,vsize:1,cx:1,cy:1,seed:1},SEL=["tone","mFrom","mWhen","cRed","cYel","cBlk","cWht","aspect","size"];
 const inputs={};
 for(const g in G)for(const d of G[g]){
   const k=d[0],w=document.createElement("div");w.className="sl";
@@ -469,7 +474,7 @@ function paintBins(){
       b.title=it.name;b.setAttribute("aria-label",it.name+(it===sel?", selected":""));b.addEventListener("click",()=>fn(it));box.appendChild(b)})}
   $("rm").disabled=items.length<2;saveSoon();
 }
-function setPic(it){pic=it;it.stamp=-1;picDirty=true;wake(it);if(P.aspect==="orig"&&!rec)resize();else keyframe();paintBins()}
+function setPic(it){pic=it;it.stamp=-1;picDirty=true;wake(it);applyVidSound();if(P.aspect==="orig"&&!rec)resize();else keyframe();paintBins()}
 // changing the motion clip never refreshes the picture: that is the datamosh cut
 function setMot(it){mot=it;it.stamp=-1;primed=0;wake(it);applyVidSound();paintBins()}
 function wake(it){if(it.el.tagName==="VIDEO"&&playing){const p=it.el.play();if(p&&p.catch)p.catch(()=>{})}}
@@ -567,7 +572,7 @@ $("camBtn").onclick=()=>{
   const vc={width:{ideal:1280},height:{ideal:720}},ask=a=>navigator.mediaDevices.getUserMedia({video:vc,audio:a});audioGraph();
   ($("camMic").checked?ask({echoCancellation:true,noiseSuppression:false,autoGainControl:false}).catch(()=>ask(false)):ask(false)).then(s=>{cam=s;
     // the mic feeds recordings and the kick detector, never the speakers
-    if(s.getAudioTracks().length&&audioGraph())try{A.mic=A.ctx.createMediaStreamSource(s);A.mic.connect(A.an);A.mic.connect(A.dest)}catch(e){A.mic=null}
+    if(s.getAudioTracks().length&&audioGraph())try{A.mic=A.ctx.createMediaStreamSource(s);A.mic.connect(A.an);A.mic.connect(A.vad);A.mic.connect(A.dest)}catch(e){A.mic=null}
     const v=document.createElement("video");v.muted=v.playsInline=true;v.setAttribute("playsinline","");v.style.cssText=hidden;document.body.appendChild(v);v.srcObject=s;
     v.addEventListener("loadeddata",()=>{setMot(addItem(v,"Camera","camera"));$("camBtn").textContent="Stop camera";say(A.mic?"Your camera is now the motion, and its mic is on.":"Your camera is now the motion. No mic sound.")},{once:true});v.play().catch(()=>{})},
     ()=>say("The camera isn't available here. Videos still work."));
@@ -696,15 +701,16 @@ function detectTick(now){
       it.faces=got.map(f=>{const o=old.find(o=>Math.hypot(o[0]-f[0],o[1]-f[1])<.08);return o&&it.kind!=="photo"?f.map((v,i)=>o[i]+(v-o[i])*.6):f});it.seen=now}
     else if(it.kind==="photo"||now-(it.seen||0)>500)it.faces=[];
   }
-  const n=mouthSrc().reduce((s,i)=>s+(i.faces||[]).length,0);mouthMsg(n?(n===1?"1 mouth found.":n+" mouths found."):"No mouth found.");
+  const n=mouthSrc().reduce((s,i)=>s+(i.faces||[]).length,0);mouthMsg((n?(n===1?"1 mouth found":n+" mouths found"):"No mouth found")+(n&&mouthHidden()?", waiting for a voice.":"."));
 }
 // swap to a different random cutout: on a timer, on every hit, and on Randomize
 let mouthT=0;
+const mouthHidden=()=>P.mWhen==="voice"&&!A.voice&&(micLive()||vidAudible());
 function newMouth(){let n;do n=1+Math.floor(Math.random()*60);while(n===P.mShape);P.mShape=n;mouthT=performance.now();inputs.mShape.inp.value=n;inputs.mShape.show()}
 for(const h of ["hKey","hCut","hBloom"])$(h).addEventListener("click",newMouth);
 function mouthU(){
   const v=new Float32Array(56),o=new Float32Array(16),sp=cropSc(pic),sm=cropSc(mot);let n=0;
-  if(P.mouth)for(const it of mouthSrc()){const sc=it===pic?sp:sm;for(const f of it.faces||[]){if(n>3)break;
+  if(P.mouth&&!mouthHidden())for(const it of mouthSrc()){const sc=it===pic?sp:sm;for(const f of it.faces||[]){if(n>3)break;
     const X=x=>((x-.5)/sc[0]+.5)*W,Y=y=>((y-.5)/sc[1]+.5)*H,cx=(X(f[0])+X(f[2]))/2,cy=(Y(f[1])+Y(f[3]))/2,hw=(X(f[2])-X(f[0]))/2*1.15,hh=(Y(f[3])-Y(f[1]))/2*1.3;
     const sh=makeShape(P.mShape+100+n*7),c=Math.cos(sh.rot),s=Math.sin(sh.rot),poly=sh.pts.map(p=>[p[0]*c-p[1]*s,p[0]*s+p[1]*c]);
     const edge=[[-hw,-hh],[hw,-hh],[hw,hh],[-hw,hh],[0,-hh],[0,hh],[-hw,0],[hw,0]];
@@ -814,33 +820,34 @@ function frame(now){
 }
 
 /* ---------- audio and kick ---------- */
-const A={el:null,ctx:null,ema:0,prev:0,last:0,count:0,peak:0,ready:false};
+const A={el:null,ctx:null,count:0,count2:0,voice:false,ears:null,ready:false};
 $("audFile").addEventListener("change",e=>{const f=e.target.files[0];e.target.value="";if(!f)return;
   if(A.el)A.el.pause();if(A.url)URL.revokeObjectURL(A.url);A.url=URL.createObjectURL(f);A.file=f;put("audio",f);
   makeLoop();
-  A.el.src=A.url;$("audName").textContent=f.name;$("audPlay").disabled=false;$("audPlay").textContent="Play loop";A.count=A.ema=A.peak=0});
+  A.el.src=A.url;$("audName").textContent=f.name;$("audPlay").disabled=false;$("audPlay").textContent="Play loop";A.count=A.count2=0});
 document.querySelector('label[for=audFile]').addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();$("audFile").click()}});
 function makeLoop(){if(!A.el){A.el=new Audio();A.el.loop=true;A.el.addEventListener("error",()=>{$("audName").textContent="Couldn't play that file. Try MP3, WAV or M4A."})}}
 function audioGraph(){
   if(!A.ready){const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return false;
-    try{A.ctx=new AC();A.bus=A.ctx.createGain();A.gain=A.ctx.createGain();A.gain.gain.value=$("vol").value/100;A.an=A.ctx.createAnalyser();A.an.fftSize=2048;A.an.smoothingTimeConstant=0;A.dest=A.ctx.createMediaStreamDestination();
-      A.bus.connect(A.an);A.bus.connect(A.dest);A.bus.connect(A.gain);A.gain.connect(A.ctx.destination);A.buf=new Float32Array(A.an.frequencyBinCount);A.ready=true}catch(e){return false}}
+    try{A.ctx=new AC();A.bus=A.ctx.createGain();A.gain=A.ctx.createGain();A.gain.gain.value=$("vol").value/100;A.an=A.ctx.createGain();A.vad=A.ctx.createGain();A.dest=A.ctx.createMediaStreamDestination();
+      A.bus.connect(A.an);A.bus.connect(A.dest);A.bus.connect(A.gain);A.gain.connect(A.ctx.destination);A.ready=true;listen()}catch(e){return false}}
   if(A.el&&!A.src){try{A.src=A.ctx.createMediaElementSource(A.el);A.src.connect(A.bus)}catch(e){}}
   if(A.ctx.state==="suspended")A.ctx.resume();return true}
+const soundItem=()=>mot&&mot.kind==="video"?mot:pic&&pic.kind==="video"?pic:null;
 function applyVidSound(){
-  for(const it of items){if(it.kind!=="video")continue;const on=$("vidSound").checked&&it===mot;
+  for(const it of items){if(it.kind!=="video")continue;const on=$("vidSound").checked&&it===soundItem();
     if(on&&navigator.userActivation&&!navigator.userActivation.hasBeenActive){it.el.muted=true;continue}
-    if(on){if(!audioGraph())return;if(!it.g){it.g=A.ctx.createGain();try{A.ctx.createMediaElementSource(it.el).connect(it.g);it.g.connect(A.bus)}catch(e){}}
+    if(on){if(!audioGraph())return;if(!it.g){it.g=A.ctx.createGain();try{A.ctx.createMediaElementSource(it.el).connect(it.g);it.g.connect(A.bus);it.g.connect(A.vad)}catch(e){}}
       it.g.gain.value=1;it.el.muted=false;if(playing){const p=it.el.play();if(p&&p.catch)p.catch(()=>{it.el.muted=true;wake(it);say("Tap anywhere to turn on the clip's sound.")})}}
     else{it.el.muted=true;if(it.g)it.g.gain.value=0}}
 }
 $("vidSound").addEventListener("change",applyVidSound);
-const vidAudible=()=>$("vidSound").checked&&mot&&mot.kind==="video"&&!mot.el.paused&&!mot.el.muted;
+const vidAudible=()=>{const i=soundItem();return !!(A.ready&&$("vidSound").checked&&i&&!i.el.paused&&!i.el.muted)};
 const micLive=()=>!!(A.mic&&cam&&cam.getAudioTracks().some(t=>t.readyState==="live"&&t.enabled));
 $("camMic").addEventListener("change",()=>{if(!cam)return;const t=cam.getAudioTracks();t.forEach(x=>x.enabled=$("camMic").checked);if($("camMic").checked&&!t.length)say("Stop and restart the camera to add the mic.")});
 const playingSound=()=>A.ready&&((A.el&&!A.el.paused)||vidAudible()),sounding=()=>playingSound()||(A.ready&&micLive());
-document.addEventListener("pointerdown",()=>{if(A.ctx&&A.ctx.state==="suspended")A.ctx.resume();if(playing&&$("vidSound").checked&&mot&&mot.kind==="video"&&mot.el.muted)applyVidSound()},true);
-document.addEventListener("click",()=>{if(playing&&$("vidSound").checked&&mot&&mot.kind==="video"&&mot.el.muted)applyVidSound()},true);
+document.addEventListener("pointerdown",()=>{if(A.ctx&&A.ctx.state==="suspended")A.ctx.resume();if(playing&&$("vidSound").checked&&soundItem()&&soundItem().el.muted)applyVidSound()},true);
+document.addEventListener("click",()=>{if(playing&&$("vidSound").checked&&soundItem()&&soundItem().el.muted)applyVidSound()},true);
 $("audPlay").onclick=()=>{if(!A.el)return;if(!audioGraph()){$("audName").textContent="This browser can't analyze audio.";return}
   if(A.el.paused)A.el.play().then(()=>{$("audPlay").textContent="Stop loop"},()=>{$("audName").textContent="Playback was blocked. Tap Play again."});
   else{A.el.pause();A.el.currentTime=0;$("audPlay").textContent="Play loop"}};
@@ -853,13 +860,44 @@ function beat(){const d=$("kickDot");d.classList.add("hit");clearTimeout(kickT);
   const k=$("kickDo").value;if(A.count++%+$("everyN").value===0&&k)$(k).click()}
 function autoTick(now){if(!$("autoOn").checked||playingSound())return;const iv=60000/$("bpm").value;if(now-autoLast>=iv){autoLast=now-autoLast>iv*2?now:autoLast+iv;beat()}}
 function kickTick(){
-  if(!sounding()||($("autoOn").checked&&!playingSound()))return;A.an.getFloatFrequencyData(A.buf);
-  const hz=A.ctx.sampleRate/A.an.fftSize,band=(a,b)=>{let e=0;for(let i=a;i<=b;i++)e+=Math.pow(10,A.buf[i]/10);return e/(b-a+1)};
-  const lo=Math.max(1,Math.floor(40/hz)),e=band(lo,Math.max(lo+1,Math.ceil(130/hz))),hf=band(Math.floor(3000/hz),Math.min(A.buf.length-1,Math.ceil(10000/hz)));
-  const s=$("sens").value/100,now=performance.now();A.peak=Math.max(A.peak*.995,e);
-  const on=e>A.ema*(4-2.6*s)&&e>A.prev*1.25&&e>hf*2&&e>A.peak*(.6-.45*s)&&e>1e-7&&now-A.last>170;
-  A.ema=A.ema?A.ema*.92+e*.08:e;A.prev=e;if(on){A.last=now;beat()}
+  const it=soundItem(),from=[];if(A.el&&!A.el.paused)from.push("the audio loop");if(vidAudible())from.push(it.name);if(micLive())from.push("your mic");
+  const m=(!A.ready||!from.length?"Not listening yet. Play a loop, a video with sound, or turn on the camera mic.":"Listening to "+from.join(" and ")+". "+A.count2+(A.count2===1?" kick heard.":" kicks heard."))+($("kickDo").value?"":" Kick does is set to Nothing.");
+  if($("kickMsg").textContent!==m)$("kickMsg").textContent=m;
+  if(A.voice&&!micLive()&&!vidAudible())A.voice=false;$("voiceDot").classList.toggle("hit",!!A.voice)}
+const EARS=`registerProcessor("ears",class extends AudioWorkletProcessor{
+  constructor(){super();const f=sampleRate;
+    const bq=(type,fc)=>{const w=2*Math.PI*fc/f,c=Math.cos(w),al=Math.sin(w)/1.414,a0=1+al,k=type==="lp"?(1-c)/2:(1+c)/2;return{b0:k/a0,b1:(type==="lp"?2*k:-2*k)/a0,b2:k/a0,a1:-2*c/a0,a2:(1-al)/a0,x1:0,x2:0,y1:0,y2:0}};
+    this.kl=[bq("lp",115),bq("lp",115)];this.vb=[bq("hp",140),bq("hp",140),bq("lp",3200)];
+    this.me=0;this.ks=.38;this.vs=.5;this.env=0;this.hist=new Float32Array(Math.ceil(.09*f/128)).fill(-90);this.hi=0;this.avg=-70;this.peak=-70;this.wait=0;
+    this.dec=Math.max(1,Math.round(f/12000));this.fr=f/this.dec;this.n=Math.round(this.fr*.045);this.buf=new Float32Array(this.n);this.bi=0;this.di=0;this.floor=-60;this.low=0;this.run=0;this.hold=0;this.on=false;
+    this.port.onmessage=e=>Object.assign(this,e.data)}
+  bq(q,x){const y=q.b0*x+q.b1*q.x1+q.b2*q.x2-q.a1*q.y1-q.a2*q.y2;q.x2=q.x1;q.x1=x;q.y2=q.y1;q.y1=y;return y}
+  mix(inp,i){let s=0;for(const c of inp)s+=c[i];return inp.length?s/inp.length:0}
+  process(ins){const N=128;let e=0,mid=0;
+    for(let i=0;i<N;i++){const y=this.bq(this.kl[1],this.bq(this.kl[0],this.mix(ins[0],i)));e+=y*y}
+    // kick: a quick jump in the low end, stronger than anything in the speech range, measured against the last 90 ms and against what the track has been doing
+    this.env+=(e/N-this.env)*.3;const L=10*Math.log10(this.env+1e-10),s=this.ks,dt=N/sampleRate;let mn=0;for(const h of this.hist)mn=Math.min(mn,h);
+    this.hist[this.hi]=L;this.hi=(this.hi+1)%this.hist.length;this.peak=Math.max(L,this.peak-dt*4);this.wait-=dt;
+    if(this.wait<=0&&L-mn>9-7*s&&L>this.avg+5-5*s&&L>this.peak-(7+14*s)&&L>-42-16*s&&L>10*Math.log10(this.me+1e-10)-1){this.wait=.18;this.port.postMessage({kick:1})}
+    this.avg+=(L-this.avg)*dt/.35;
+    for(let i=0;i<N;i++){const x=this.mix(ins[1],i);let y=x;for(const q of this.vb)y=this.bq(q,y);mid+=y*y;this.low+=x*x;if(++this.di>=this.dec){this.di=0;this.buf[this.bi++]=y;if(this.bi>=this.n){this.voice();this.bi=0}}}
+    this.me+=(mid/N-this.me)*.3;return true}
+  // voice: louder than the room, and with the steady pitch of vocal cords (75 to 420 Hz)
+  voice(){const b=this.buf,n=this.n,T=n/this.fr;let e=0;for(const v of b)e+=v*v;const db=10*Math.log10(e/n+1e-10);let best=0;
+    const lowDb=10*Math.log10(this.low/(n*this.dec)+1e-10);this.low=0;
+    if(db>-62)for(let l=Math.floor(this.fr/420);l<=this.fr/75&&l<n*.7;l++){let c=0,p=0,q=0;for(let i=0;i+l<n;i++){c+=b[i]*b[i+l];p+=b[i]*b[i];q+=b[i+l]*b[i+l]}c/=Math.sqrt(p*q)+1e-9;if(c>best)best=c}
+    const hit=db>this.floor+14-12*this.vs&&db>-38-26*this.vs&&best>.8-.36*this.vs&&lowDb-db<12;
+    this.floor=db<this.floor?db*.4+this.floor*.6:Math.min(this.floor+T*1.2,-28);
+    this.run=hit?this.run+1:Math.max(0,this.run-.5);if(hit&&this.run>=2){this.run=3;this.hold=.4}else this.hold-=T;
+    const on=this.hold>0;if(on!==this.on){this.on=on;this.port.postMessage({voice:on})}}
+});`;
+function listen(){
+  if(!A.ctx.audioWorklet)return;const u=URL.createObjectURL(new Blob([EARS],{type:"text/javascript"}));
+  A.ctx.audioWorklet.addModule(u).then(()=>{const e=A.ears=new AudioWorkletNode(A.ctx,"ears",{numberOfInputs:2,numberOfOutputs:1});A.an.connect(e,0,0);A.vad.connect(e,0,1);e.connect(A.ctx.destination);
+    e.port.onmessage=m=>{if("voice" in m.data)A.voice=m.data.voice;else{A.count2++;if(!$("autoOn").checked||playingSound())beat()}};tune()}).catch(x=>console.error(x));
 }
+function tune(){if(A.ears)A.ears.port.postMessage({ks:$("sens").value/100,vs:$("vsens").value/100})}
+$("sens").addEventListener("input",tune);$("vsens").addEventListener("input",()=>{$("vsensVal").textContent=$("vsens").value;tune()});
 
 /* ---------- saving ---------- */
 let dl=null;
@@ -921,7 +959,7 @@ $("rec").onclick=()=>{
 };
 
 /* ---------- remembering the last session, in this browser only ---------- */
-const LS="datamosher.v1",UI=["amt","randLay","kickDo","everyN","sens","vol","autoOn","bpm","vidSound","camMic","recAudio","recFps","expK"];
+const LS="datamosher.v1",UI=["vsens","amt","randLay","kickDo","everyN","sens","vol","autoOn","bpm","vidSound","camMic","recAudio","recFps","expK"];
 let dbP=null,forgetting=false,saveT=0,saveWait=0,saving=false,sid=Date.now(),lastLS="";
 const db=()=>dbP||(dbP=new Promise((ok,no)=>{const q=indexedDB.open("datamosher",1);q.onupgradeneeded=()=>q.result.createObjectStore("kv");q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error)}));
 async function kv(mode,fn){const d=await db();return new Promise((ok,no)=>{const t=d.transaction("kv",mode),q=fn(t.objectStore("kv"));t.oncomplete=()=>ok(q&&q.result);t.onerror=t.onabort=()=>no(t.error)})}
