@@ -53,6 +53,7 @@ input[type=color]{width:100%;height:32px;padding:0;border:1.5px solid var(--line
 .thumbs{display:flex;flex-wrap:wrap;gap:6px}
 .thumbs button{width:52px;height:52px;padding:0;min-height:0;border:0;opacity:.5;background:#000 center/cover;position:relative}
 .thumbs button.on{opacity:1;outline:3px solid var(--red);outline-offset:0}
+.thumbs button.none{background:#101213;border:1.5px solid var(--mute);font-size:12px}
 #motT button.on{outline-color:var(--yel)}
 .thumbs button.vid::after{content:"";position:absolute;right:3px;bottom:3px;border:5px solid transparent;border-left:8px solid var(--ink);border-right:0}
 .hint{color:var(--mute);margin:6px 0 0}
@@ -113,6 +114,8 @@ input[type=color]{width:100%;height:32px;padding:0;border:1.5px solid var(--line
   <div id="gVec"></div>
   <h3>Added forces</h3>
   <div id="gForce"></div>
+  <div class="row"><button id="calm">Stop all drift</button></div>
+  <p class="hint">Sets swirl, push, burst, drip, void pull and chaos to zero. Undo brings them back.</p>
 
   <h2>04 / Collage</h2>
   <div id="gCol"></div>
@@ -367,6 +370,7 @@ function push(){hist.push(Object.assign({},P));if(hist.length>30)hist.shift();fu
 function restore(q){const re=q.aspect!==P.aspect||q.size!==P.size,rb=q.blockP!==P.blockP;P=q;
   if(re&&rec){P.aspect=curFrame.a;P.size=curFrame.s}
   syncUI();if(re&&!rec)resize();else if(rb)sizeGrid();layout2();undoLabel()}
+$("calm").onclick=()=>{push();for(const k of ["swirl","push","burst","drip","pull","chaos"])P[k]=0;syncUI()};
 $("undo").onclick=()=>{if(hist.length){fut.push(Object.assign({},P));restore(hist.pop())}};
 $("redo").onclick=()=>{if(fut.length){hist.push(Object.assign({},P));restore(fut.pop())}};
 $("reset").onclick=()=>{push();restore(cleanP(mine&&mine.P));setUI(mine?mine.u:UI0);keyframe()};
@@ -478,13 +482,18 @@ function addItem(el,name,kind,file){
   const it={el,name,kind,file,t:tex(gl.LINEAR),stamp:-1,n:0,up:false},d=dims(it);it.th=thumb(el,d[0],d[1]);items.push(it);return it}
 function paintBins(){
   for(const [id,sel,fn] of [["picT",pic,setPic],["motT",mot,setMot]]){const box=$(id);box.textContent="";
-    items.forEach((it,i)=>{const b=document.createElement("button");b.className=(it===sel?"on ":"")+(it.kind==="photo"?"":"vid");b.style.backgroundImage="url("+it.th+")";
+    items.forEach((it,i)=>{const b=document.createElement("button");b.className=(it===sel&&!(still&&id==="motT")?"on ":"")+(it.kind==="photo"?"":"vid");b.style.backgroundImage="url("+it.th+")";
       b.title=it.name;b.setAttribute("aria-label",it.name+(it===sel?", selected":""));b.addEventListener("click",()=>fn(it));box.appendChild(b)})}
+  const n=document.createElement("button");n.textContent="None";n.title="No motion clip";n.className="none"+(still?" on":"");n.addEventListener("click",setStill);$("motT").prepend(n);
   $("rm").disabled=items.length<2;saveSoon();
 }
-function setPic(it){pic=it;it.stamp=-1;picDirty=true;wake(it);applyVidSound();if(P.aspect==="orig"&&!rec)resize();else keyframe();paintBins()}
+let still=false;
+function setStill(){still=true;mot=pic;primed=0;applyVidSound();paintBins()}
+// the sample clip bows out as soon as there is something of your own on screen
+function dropDemo(){const d=items.filter(i=>i.kind==="demo"&&i!==pic);if(!d.length)return;items=items.filter(i=>!d.includes(i));if(d.includes(mot))setStill();for(const i of d)gl.deleteTexture(i.t)}
+function setPic(it){pic=it;if(still)mot=it;it.stamp=-1;picDirty=true;wake(it);applyVidSound();if(P.aspect==="orig"&&!rec)resize();else keyframe();paintBins()}
 // changing the motion clip never refreshes the picture: that is the datamosh cut
-function setMot(it){mot=it;it.stamp=-1;primed=0;wake(it);applyVidSound();paintBins()}
+function setMot(it){still=false;mot=it;it.stamp=-1;primed=0;wake(it);applyVidSound();paintBins()}
 function wake(it){if(it.el.tagName==="VIDEO"&&playing){const p=it.el.play();if(p&&p.catch)p.catch(()=>{})}}
 function sleepUnused(){for(const it of items)if(it.kind==="video"&&it!==pic&&it!==mot&&!it.el.paused)it.el.pause()}
 function shrink(im){const w=im.naturalWidth,h=im.naturalHeight,k=Math.min(1,2048/Math.max(w,h)),c=document.createElement("canvas");c.width=Math.round(w*k);c.height=Math.round(h*k);const x=c.getContext("2d");x.imageSmoothingQuality="high";x.drawImage(im,0,0,c.width,c.height);return c}
@@ -496,6 +505,7 @@ function addFiles(files){
   let gotP=false,gotM=false;
   const done=it=>{ // first photo becomes the picture, first video becomes the motion
     if(it.kind==="photo"&&!gotP){gotP=true;setPic(it)}else if(it.kind==="video"&&!gotM){gotM=true;setMot(it)}else paintBins();
+    dropDemo();
     say("Added "+it.name+".")};
   for(const f of list){const url=URL.createObjectURL(f);
     if(isV(f)){URL.revokeObjectURL(url);openVideo(f).then(v=>done(addItem(v,f.name,"video",f)),()=>say("Couldn't play "+f.name+". Try an MP4 (H.264)."))}
@@ -507,11 +517,11 @@ for(const n of ["dragenter","dragover"])document.addEventListener(n,e=>{e.preven
 for(const n of ["dragleave","drop"])document.addEventListener(n,e=>{e.preventDefault();$("drop").classList.remove("over")});
 document.addEventListener("drop",e=>{if(e.dataTransfer)addFiles(e.dataTransfer.files)});
 document.addEventListener("paste",e=>{if(e.clipboardData&&e.clipboardData.files.length)addFiles(e.clipboardData.files)});
-$("swap").onclick=()=>{const a=pic,b=mot;mot=a;setPic(b);setMot(a)};
+$("swap").onclick=()=>{if(still){say("There is no motion clip to swap with.");return}const a=pic,b=mot;mot=a;setPic(b);setMot(a)};
 $("vidPlay").onclick=()=>{playing=!playing;$("vidPlay").textContent=playing?"Pause":"Play";for(const it of [pic,mot])if(it.el.tagName==="VIDEO"){if(playing)wake(it);else it.el.pause()}};
 $("rm").onclick=()=>{if(items.length<2)return;const x=pic;items=items.filter(i=>i!==x);
   if(x.kind==="camera")stopCam();if(x.el.tagName==="VIDEO"){x.el.pause();x.el.removeAttribute("src");x.el.remove()}gl.deleteTexture(x.t);
-  if(mot===x)setMot(items.find(i=>i.kind!=="photo")||items[0]);setPic(items[0]);say("Removed "+x.name+".")};
+  const was=mot===x;setPic(items[0]);if(was&&!still)setStill();say("Removed "+x.name+".")};
 /* random pictures from a chosen folder: a shuffled deck, so nothing repeats until every photo has been dealt */
 const DEAL=6;let deck=[],pool=[],dealing=false,folderName="";
 let dirH=null;const isPhoto=n=>!n.startsWith(".")&&/\.(heic|heif|jpe?g|png|webp|gif|avif)$/i.test(n);
@@ -552,10 +562,10 @@ async function readHand(){
 function playHand(){
   const {got,bad}=hand;hand=null;
   if(!got.length){$("folderMsg").textContent="This browser couldn't read those photos. Try JPG or PNG.";return}
-  const old=items.filter(i=>i!==mot&&(i.folder||(i.kind==="photo"&&i.name.startsWith("Sample:"))));
+  const old=items.filter(i=>(still||i!==mot)&&(i.folder||(i.kind==="photo"&&i.name.startsWith("Sample:"))));
   const fresh=got.map(([c,n,f])=>{const it=addItem(c,n,"photo",f);it.folder=true;return it});
   items=fresh.concat(items.filter(i=>!old.includes(i)&&!fresh.includes(i)));
-  setPic(fresh[0]);for(const i of old){gl.deleteTexture(i.t);if(i.folder)i.el.width=i.el.height=0}
+  setPic(fresh[0]);dropDemo();for(const i of old){gl.deleteTexture(i.t);if(i.folder)i.el.width=i.el.height=0}
   $("folderMsg").textContent=got.length+" of "+pool.length+" photos from "+folderName+(bad?". Skipped "+bad+" this browser can't read":"")+".";
   readHand();
 }
@@ -573,7 +583,7 @@ function rollPhoto(){
 let cam=null;
 function stopCam(){if(cam){cam.getTracks().forEach(t=>t.stop());cam=null}if(A.mic){try{A.mic.disconnect()}catch(e){}A.mic=null}$("camBtn").textContent="Use camera"}
 $("camBtn").onclick=()=>{
-  if(cam){const it=items.find(i=>i.kind==="camera");stopCam();if(it){items=items.filter(i=>i!==it);it.el.remove();const f=items.find(i=>i.kind!=="photo")||items[0];if(mot===it)setMot(f);if(pic===it)setPic(items[0]);paintBins()}say("Camera off.");return}
+  if(cam){const it=items.find(i=>i.kind==="camera");stopCam();if(it){items=items.filter(i=>i!==it);it.el.remove();if(pic===it)setPic(items[0]);if(mot===it)setStill();paintBins()}say("Camera off, so there is no motion clip now.");return}
   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){say("This browser can't open a camera here.");return}
   say("Asking for the camera.");
   // if the mic is refused, carry on with the picture alone
@@ -582,7 +592,7 @@ $("camBtn").onclick=()=>{
     // the mic feeds recordings and the kick detector, never the speakers
     if(s.getAudioTracks().length&&audioGraph())try{A.mic=A.ctx.createMediaStreamSource(s);A.mic.connect(A.an);A.mic.connect(A.vad);A.mic.connect(A.dest)}catch(e){A.mic=null}
     const v=document.createElement("video");v.muted=v.playsInline=true;v.setAttribute("playsinline","");v.style.cssText=hidden;document.body.appendChild(v);v.srcObject=s;
-    v.addEventListener("loadeddata",()=>{setMot(addItem(v,"Camera","camera"));$("camBtn").textContent="Stop camera";say(A.mic?"Your camera is now the motion, and its mic is on.":"Your camera is now the motion. No mic sound.")},{once:true});v.play().catch(()=>{})},
+    v.addEventListener("loadeddata",()=>{if(cam!==s){v.remove();return}setMot(addItem(v,"Camera","camera"));dropDemo();$("camBtn").textContent="Stop camera";say(A.mic?"Your camera is now the motion, and its mic is on.":"Your camera is now the motion. No mic sound.")},{once:true});v.play().catch(()=>{})},
     ()=>say("The camera isn't available here. Videos still work."));
 };
 // push a source's newest frame into its cropped buffer; returns true if it is a new frame
@@ -611,7 +621,7 @@ let wantKey=false,bloomLeft=0,bloomGrab=false,lastKey=0;
 function keyframe(){wantKey=true}
 $("hKey").onclick=keyframe;
 $("hBloom").onclick=()=>{bloomGrab=true};
-$("hCut").onclick=()=>{const m=items.filter(i=>i.kind!=="photo"),pool=m.length>1?m:items,i=pool.indexOf(mot);setMot(pool[(i+1)%pool.length])};
+$("hCut").onclick=()=>{const pool=items.filter(i=>i.kind!=="photo"),i=still?-1:pool.indexOf(mot);if(!pool.length){say("Add a video or use the camera to have motion to cut to.");return}setMot(pool[(i+1)%pool.length])};
 addEventListener("keydown",e=>{if(e.metaKey||e.ctrlKey||e.altKey||e.repeat||/SELECT|TEXTAREA/.test(e.target.tagName))return;const b={k:"hKey",c:"hCut",b:"hBloom",r:"rand"}[e.key.toLowerCase()];if(b)$(b).click()});
 
 /* ---------- drag to smear ---------- */
@@ -639,10 +649,10 @@ function step(){
     B.l1&&run(PR.luma,B.l1,{t:B.cur.t,px:[1/B.l0.w,1/B.l0.h]});est(P.tail/100)}
   const R=[W,H],drag=br.on&&(br.dx||br.dy);
   run(PR.vec,B.vec,{est:B.e0.t,st:B.s0.t,res:R,grid:[W/block,H/block],ctr:[P.cx/100,P.cy/100],br:[br.x,br.y],bv:[br.dx,br.dy],brr:drag?W*.02+Math.min(W,H)*.13:0,tick:h,S,block,
-    follow:P.follow/100,chaos:P.chaos/100,swirl:P.swirl/100,push:P.push/100,pang:P.pang*Math.PI/180,burst:P.burst/100,drip:P.drip/100,pull:P.pull/100,vr:voidR});
+    follow:still?0:P.follow/100,chaos:P.chaos/100,swirl:P.swirl/100,push:P.push/100,pang:P.pang*Math.PI/180,burst:P.burst/100,drip:P.drip/100,pull:P.pull/100,vr:voidR});
   br.dx=br.dy=0;
   const now=performance.now();if(P.auto>0&&now-lastKey>P.auto*1000)wantKey=true;
-  run(PR.mosh,B.s1,Object.assign({st:B.s0.t,vec:B.vec.t,pic:B.pic.t,cur:B.cur.t,prv:B.prv.t,res:R,tick:h,block,S,ghost:primed>1&&fresh?P.ghost/100:0,heal:P.heal/100,ink:P.ink/100,key:wantKey?1:0},panelU()));
+  run(PR.mosh,B.s1,Object.assign({st:B.s0.t,vec:B.vec.t,pic:B.pic.t,cur:B.cur.t,prv:B.prv.t,res:R,tick:h,block,S,ghost:!still&&primed>1&&fresh?P.ghost/100:0,heal:P.heal/100,ink:P.ink/100,key:wantKey?1:0},panelU()));
   [B.s0,B.s1]=[B.s1,B.s0];
   if(wantKey){wantKey=false;lastKey=now;rolling++;}
 }
@@ -1022,7 +1032,7 @@ async function saveBin(){
   // photos, list and clean-up go in as one transaction: quick, and a refresh can never catch it half done
   const write=async max=>{const fresh=[],meta={folder:folderName,items:[],samples:items.filter(i=>!i.file&&i.kind!=="camera").map(i=>i.name)},id=new Map();
     for(const i of items){if(!i.file||(!i.sid&&i.file.size>max))continue;const k=i.sid||"item:"+(++sid);if(!i.sid)fresh.push([i,k]);id.set(i,k);meta.items.push({sid:k,name:i.name,kind:i.kind,folder:!!i.folder})}
-    meta.pic=id.get(pic)||pic.name;meta.mot=id.get(mot)||mot.name;const live=new Set(id.values());
+    meta.pic=id.get(pic)||pic.name;meta.mot=still?"None":id.get(mot)||mot.name;const live=new Set(id.values());
     await kv("readwrite",o=>{for(const [i,k] of fresh)o.put(i.file,k);o.put(meta,"meta");const q=o.getAllKeys();q.onsuccess=()=>{for(const k of q.result)if(String(k).startsWith("item:")&&!live.has(k))o.delete(k)};return q});
     for(const [i,k] of fresh)i.sid=k};
   if(!forgetting)await write(4e8).catch(()=>write(3e7)).catch(()=>{});
@@ -1036,6 +1046,7 @@ async function savePool(h){
   for(let n=0;out.length<40&&l.length&&n<200;n++){let f=l.splice(Math.floor(Math.random()*l.length),1)[0];if(f.getFile)try{f=await f.getFile()}catch(e){continue}if(size+f.size>2.5e8)continue;size+=f.size;out.push(f)}
   if(!await put("pool",{name:folderName,files:out,total:pool.length}))await put("pool",{name:folderName,files:out.slice(0,8),total:pool.length});
 }
+let camWas=false;
 async function restoreBin(samples){
   const m=await get("meta"),byName={};for(const i of samples)byName[i.name]=i;let p=null,q=null;
   if(m&&m.items){
@@ -1043,10 +1054,11 @@ async function restoreBin(samples){
       const el=await Promise.race([x.kind==="video"?openVideo(f).catch(()=>null):decode(f),new Promise(r=>setTimeout(()=>r(null),8000))]);return el&&[x,f,el]}));
     const mine=got.filter(Boolean).map(([x,f,el])=>{const i=addItem(el,x.name,x.kind,f);i.sid=x.sid;i.folder=x.folder;return i});
     if(mine.length){
-      const keep=samples.filter(i=>i.kind==="demo"||(m.samples||[]).includes(i.name));
+      const keep=samples.filter(i=>i.kind!=="demo"&&(m.samples||[]).includes(i.name));
       for(const i of samples)if(!keep.includes(i))gl.deleteTexture(i.t);
       items=mine.concat(keep)}
     const find=n=>items.find(i=>(i.sid||i.name)===n);p=find(m.pic);q=find(m.mot);p=p||mine.find(i=>i.kind==="photo")||null}
+  if(m&&!q){camWas=m.mot==="Camera";still=camWas||m.mot==="None"||items.every(i=>i.kind!=="demo")}
   return[p,q];
 }
 async function restoreFolder(){
@@ -1073,8 +1085,9 @@ async function start(d){
   drawDemo({el:clip,n:20});
   const a=addItem(c,"Sample: coffee","photo");addItem(m,"Sample: moon","photo");addItem(r,"Sample: rocket","photo");const b=addItem(clip,"Sample clip: moon and rocket","demo");
   const [p,q]=await restoreBin(items.slice()).catch(()=>[]);pic=p||a;mot=q||b;
-  if(!items.includes(pic))pic=items[0];if(!items.includes(mot))mot=items.find(i=>i.kind==="demo")||items[0];
-  if(p||q)say("Picked up where you left off.");
+  if(!items.includes(pic))pic=items[0];if(still||!items.includes(mot))mot=pic;
+  if(p||q)say(camWas?"Picked up where you left off. Your camera was the motion: press Use camera to turn it back on.":"Picked up where you left off.");
+  if(camWas){$("camBtn").classList.add("primary");$("camBtn").addEventListener("click",()=>$("camBtn").classList.remove("primary"),{once:true})}
   syncUI();resize();wake(pic);wake(mot);applyVidSound();ready=true;paintBins();requestAnimationFrame(frame);if(P.mouth)loadFaces();restoreFolder();
 }
 if(hot&&hot.ready)hot.ready(start);else start(null);
