@@ -275,7 +275,7 @@ const V0={follow:0,hold:0,tail:0,chaos:0,ghost:0,heal:0.2,swirl:0,push:0,pang:15
 const TYPES={
   bleed:["Bleed","The missing keyframe. The motion clip pushes the picture's pixels around.",{follow:100,tail:60,ghost:12}],
   bloom:["Bloom","One moment of motion repeats, so everything smears out like wet paint.",{follow:80,hold:45,heal:0.1}],
-  swirl:["Swirl","Vectors are bent into a whirlpool around the center point.",{follow:20,swirl:30,tail:50,heal:0.3}],
+  swirl:["Swirl","Vectors are bent into a whirlpool around the center point.",{follow:20,swirl:16,tail:50,heal:0.3}],
   push:["Push","Every block slides one way at its own speed, 15 degrees off level.",{follow:20,push:32,heal:0.4}],
   burst:["Burst","Blocks are thrown outward from the center point.",{follow:20,burst:26,heal:0.4}],
   drip:["Drip","Bright areas run down the frame in columns. Shadows hold still.",{follow:15,drip:50,heal:0.3}]
@@ -283,7 +283,7 @@ const TYPES={
 // key, label, min, max, step, unit, useful random range
 const G={
  gVec:[["follow","Clip motion",0,500,5,"%",[40,320]],["hold","Repeat each motion",0,120,1," fr",[0,70]],["tail","Motion lingers",0,98,1,"%",[0,95]],["blockP","Block size",1,7,1," px",[3,5]],["speed","Mosh speed",4,60,1," /s"],["chaos","Vector chaos",0,100,1,"%",[0,45]],["ghost","Ghost of motion clip",0,100,1,"%",[0,40]],["heal","Blocks healing",0,20,0.1,"%",[0.1,2.5]],["auto","Fresh picture every",0,30,1," s"]],
- gForce:[["swirl","Swirl",-100,100,1,"%",[-60,60]],["push","Push",0,100,1,"%",[10,60]],["pang","Push angle",0,360,15,"°",[0,360]],["burst","Burst / implode",-100,100,1,"%",[-40,50]],["drip","Drip",0,100,1,"%",[20,80]]],
+ gForce:[["swirl","Swirl",-16,16,1,"%",[-16,16]],["push","Push",0,100,1,"%",[10,60]],["pang","Push angle",0,360,15,"°",[0,360]],["burst","Burst / implode",-100,100,1,"%",[-40,50]],["drip","Drip",0,100,1,"%",[20,80]]],
  gCol:[["flats","Flat red and yellow planes",0,4,1,"",[0,4]],["clean","Clean photo panels",0,4,1,"",[0,3]],["tilt","Chance of 15° tilt",0,100,5,"%"],["ink","Color where it moves",0,100,1,"%",[0,60]],["vsize","Black void size",0,100,1,"%",[0,60]],["pull","Void pull",-100,100,1,"%",[-20,70]],["cx","Center X",0,100,1,"%",[20,80]],["cy","Center Y",0,100,1,"%",[20,80]]],
  gPrint:[["con","Contrast",40,300,5,"%",[100,200]],["bri","Brightness",-50,50,1,"%",[-10,15]],["grain","Grain",0,100,1,"%",[10,50]]]
 };
