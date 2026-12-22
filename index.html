@@ -65,7 +65,7 @@ input[type=color]{width:100%;height:32px;padding:0;border:1.5px solid var(--line
 #take[hidden]{display:none}
 #takeVid{height:100%;max-width:62%;background:#000;object-fit:contain;cursor:pointer}
 #takeBar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;align-content:center;flex:1}
-#takeBar strong,#takeBar .hint{width:100%;margin:0}#takeWhere{overflow-wrap:anywhere}#takeTime{color:var(--mute);width:100%}
+#takeBar strong,#takeBar .hint{width:100%;margin:0}#takeWhere{overflow-wrap:anywhere}#takeSeek{width:100%;flex:none;height:30px}#takeTime{color:var(--mute);width:100%}
 #take.big{position:absolute;inset:0;height:auto;padding:20px;background:var(--bg);flex-direction:column;border:0;z-index:3}
 #take.big{justify-content:center}#take.big #takeVid{flex:none;max-width:none;min-height:0}#take.big #takeBar{flex:none;justify-content:center;text-align:center}
 #fatal{position:absolute;inset:0;display:none;align-items:center;justify-content:center;padding:30px;text-align:center;background:var(--bg)}
@@ -114,6 +114,11 @@ input[type=color]{width:100%;height:32px;padding:0;border:1.5px solid var(--line
   <label class="chk"><input type="checkbox" id="randType" checked> Change the mosh type</label>
   <label class="chk"><input type="checkbox" id="randLay" checked> Include collage layout</label>
   <div class="row"><button class="primary" id="rand">Randomize</button><button id="undo" disabled>Undo</button><button id="redo" disabled>Redo</button></div>
+  <label class="chk"><input type="checkbox" id="autoBg" checked> Change by itself, on a silent tempo</label>
+  <div class="row"><label for="autoDo">Changes</label><select id="autoDo"><option value="all">Everything (Randomize)</option><option value="photo">Just the photo</option></select></div>
+  <div class="row"><label for="autoN">Every</label><select id="autoN"><option value="1">1 beat</option><option value="2">2 beats</option><option value="4">4 beats</option><option value="8" selected>8 beats</option><option value="16">16 beats</option><option value="32">32 beats</option><option value="64">64 beats</option></select></div>
+  <div class="sl"><div class="top"><span>Tempo</span><span class="val" id="bpmVal">120 BPM</span></div><input type="range" id="bpm" min="20" max="200" value="120" aria-label="Tempo"></div>
+  <p class="hint" id="autoMsg"></p>
 
   <h2>03 / Vectors</h2>
   <div id="gVec"></div>
@@ -161,20 +166,19 @@ input[type=color]{width:100%;height:32px;padding:0;border:1.5px solid var(--line
   <p class="hint" id="kickMsg"></p>
   <label class="chk"><input type="checkbox" id="vidSound" checked> Play the video clip's sound (also drives the kick)</label>
   <div class="row"><label for="kickDo">Kick does</label><select id="kickDo">
+    <option value="rand">Randomize</option>
     <option value="hKey">Fresh picture</option>
     <option value="hCut">Cut motion</option>
     <option value="hBloom" selected>Bloom hit</option>
-    <option value="rand">Randomize</option>
     <option value="layBtn">New layout</option>
-    <option value="">Nothing</option>
+    <option value="">Only the punch</option>
   </select></div>
   <div class="row"><label for="everyN">Trigger on</label><select id="everyN">
     <option value="1">Every kick</option><option value="2">Every 2nd kick</option><option value="4">Every 4th kick</option><option value="8">Every 8th kick</option>
   </select></div>
+  <div class="sl"><div class="top"><span>Kick punch</span><span class="val" id="punchVal">0%</span></div><input type="range" id="punch" min="0" max="100" step="5" value="0" aria-label="Kick punch"></div>
   <div class="sl"><div class="top"><span>Kick sensitivity</span><span class="val" id="sensVal">38</span></div><input type="range" id="sens" min="1" max="100" value="38" aria-label="Kick sensitivity"></div>
   <div class="sl"><div class="top"><span>Volume</span><span class="val" id="volVal">80%</span></div><input type="range" id="vol" min="0" max="100" value="80" aria-label="Volume"></div>
-  <label class="chk"><input type="checkbox" id="autoOn"> No audio: trigger to tempo</label>
-  <div class="sl"><div class="top"><span>Tempo</span><span class="val" id="bpmVal">120 BPM</span></div><input type="range" id="bpm" min="20" max="200" value="120" aria-label="Tempo"></div>
 
   <h2>08 / Frame and record</h2>
   <div class="row"><label for="aspect">Frame</label><select id="aspect">
@@ -202,6 +206,7 @@ input[type=color]{width:100%;height:32px;padding:0;border:1.5px solid var(--line
 <div id="stage"><canvas id="view"></canvas>
   <div id="take" hidden><video id="takeVid" playsinline loop preload="auto"></video>
     <div id="takeBar"><strong id="takeName">Last recording</strong><span id="takeTime"></span>
+      <input type="range" id="takeSeek" min="0" max="1000" value="0" aria-label="Position in the recording">
       <button id="takePlay" class="primary">Play</button><button id="takeBig">Full size</button><button id="takeSave">Save as</button><button id="takeX">Close</button>
       <span class="hint" id="takeWhere">Space plays and pauses.</span></div></div>
   <div id="fatal"></div></div>
@@ -324,7 +329,7 @@ view.addEventListener("webglcontextlost",e=>{e.preventDefault();fatal("The graph
 /* ---------- parameters ---------- */
 const DEF={type:"bleed",follow:85,hold:22,tail:41,blockP:4,speed:30,chaos:22,ghost:16,heal:0.5,auto:7,
   swirl:-3,push:3,pang:180,burst:3,drip:0,
-  cx:67,cy:58,vsize:37,pull:47,flats:1,clean:1,tilt:50,ink:40,seed:11,card:1,cardS:60,rulers:0,vlines:0,mouth:1,mFrom:"both",mWhen:"voice",mFade:0.75,hat:45,rev:2,mShape:38,mEvery:2,mSize:200,mX:9,mY:4,
+  cx:67,cy:58,vsize:37,pull:47,flats:1,clean:1,tilt:50,ink:40,seed:11,card:1,cardS:60,rulers:0,vlines:0,mouth:1,mFrom:"both",mWhen:"voice",mFade:0.75,hat:45,rev:3,mShape:38,mEvery:2,mSize:200,mX:9,mY:4,
   tone:"0",con:170,bri:-2,grain:38,gBg:0,cRed:"#ff1408",cYel:"#f7c600",cBlk:"#101213",cWht:"#ffecd4",cCard:"#ffeab8",aspect:"16:9",size:"1280"};
 let P=Object.assign({},DEF),mine=null;
 const VKEYS=["follow","hold","tail","chaos","ghost","heal","swirl","push","pang","burst","drip"];
@@ -397,7 +402,7 @@ $("rand").onclick=()=>{
     let t=r[0]+Math.random()*(r[1]-r[0]);if(k in force&&Math.random()>force[k])t=0;
     let v=P[k]+(t-P[k])*amt;v=clamp(Math.round(v/d[4])*d[4],d[2],d[3]);P[k]=+v.toFixed(2)}
   if(lay)P.seed=1+Math.floor(Math.random()*1e6);
-  newMouth();syncUI();sizeGrid();layout2();rollPhoto();if(!still&&mot.mf)rollClip();
+  newMouth();syncUI();sizeGrid();layout2();rollPhoto();if(!still&&mot.mf)rollClip();keyframe();
 };
 
 /* ---------- collage layout ---------- */
@@ -598,7 +603,7 @@ function rollPhoto(){
   const o=items.filter(i=>i.folder&&i!==pic);if(o.length)setPic(o[Math.floor(Math.random()*o.length)]);
 }
 let cam=null;
-function stopCam(){if(cam){cam.getTracks().forEach(t=>t.stop());cam=null}if(A.mic){try{A.mic.disconnect()}catch(e){}A.mic=null}$("camBtn").textContent="Use camera"}
+function stopCam(){if(cam){cam.getTracks().forEach(t=>t.stop());cam=null}if(A.raw){try{A.raw.disconnect()}catch(e){}A.raw=null}if(A.rawS){A.rawS.getTracks().forEach(t=>t.stop());A.rawS=null}if(A.mic){try{A.mic.disconnect()}catch(e){}A.mic=null}$("camBtn").textContent="Use camera"}
 $("camBtn").onclick=()=>{
   if(cam){const it=items.find(i=>i.kind==="camera");stopCam();if(it){items=items.filter(i=>i!==it);it.el.remove();if(pic===it)setPic(items[0]);if(mot===it)setStill();paintBins()}say("Camera off, so there is no motion clip now.");return}
   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){say("This browser can't open a camera here.");return}
@@ -607,7 +612,11 @@ $("camBtn").onclick=()=>{
   const vc={width:{ideal:1280},height:{ideal:720}},ask=a=>navigator.mediaDevices.getUserMedia({video:vc,audio:a});audioGraph();
   ($("camMic").checked?ask({echoCancellation:true,noiseSuppression:false,autoGainControl:false}).catch(()=>ask(false)):ask(false)).then(s=>{cam=s;
     // the mic feeds recordings and the kick detector, never the speakers
-    if(s.getAudioTracks().length&&audioGraph())try{A.mic=A.ctx.createMediaStreamSource(s);A.mic.connect(A.an);A.mic.connect(A.vad);A.mic.connect(A.dest)}catch(e){A.mic=null}
+    if(s.getAudioTracks().length&&audioGraph())try{A.mic=A.ctx.createMediaStreamSource(s);A.mic.connect(A.an);A.mic.connect(A.vad);A.mic.connect(A.dest);
+      if(/Chrome/.test(navigator.userAgent))navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false,latency:{ideal:0}}}).then(q=>{
+        if(cam!==s||!A.mic){q.getTracks().forEach(t=>t.stop());return}
+        A.rawS=q;q.getTracks().forEach(t=>t.enabled=$("camMic").checked);A.raw=A.ctx.createMediaStreamSource(q);A.mic.disconnect(A.an);A.mic.disconnect(A.vad);A.raw.connect(A.an);A.raw.connect(A.vad)},()=>{})
+    }catch(e){A.mic=null}
     const v=document.createElement("video");v.muted=v.playsInline=true;v.setAttribute("playsinline","");v.style.cssText=hidden;document.body.appendChild(v);v.srcObject=s;
     v.addEventListener("loadeddata",()=>{if(cam!==s){v.remove();return}setMot(addItem(v,"Camera","camera"));dropDemo();$("camBtn").textContent="Stop camera";say(A.mic?"Your camera is now the motion, and its mic is on.":"Your camera is now the motion. No mic sound.")},{once:true});v.play().catch(()=>{})},
     ()=>say("The camera isn't available here. Videos still work."));
@@ -664,9 +673,10 @@ function step(){
   else if(fresh&&primed>1){if(P.hold>0){est(0);bloomLeft=P.hold}else est(P.tail/100)}
   else if(idle>5&&idle<60&&primed>1){ // clip paused: let motion die away
     B.l1&&run(PR.luma,B.l1,{t:B.cur.t,px:[1/B.l0.w,1/B.l0.h]});est(P.tail/100)}
+  const hit=jolt*$("punch").value/100;jolt=jolt<.04?0:jolt*.74;
   const R=[W,H],drag=br.on&&(br.dx||br.dy);
   run(PR.vec,B.vec,{est:B.e0.t,st:B.s0.t,res:R,grid:[W/block,H/block],ctr:[P.cx/100,P.cy/100],br:[br.x,br.y],bv:[br.dx,br.dy],brr:drag?W*.02+Math.min(W,H)*.13:0,tick:h,S,block,
-    follow:still?0:P.follow/100,chaos:P.chaos/100,swirl:P.swirl/100,push:P.push/100,pang:P.pang*Math.PI/180,burst:P.burst/100,drip:P.drip/100,pull:P.pull/100,vr:voidR});
+    follow:still?0:P.follow/100,chaos:P.chaos/100+hit*1.1,swirl:P.swirl/100,push:P.push/100,pang:P.pang*Math.PI/180,burst:P.burst/100+hit*1.5,drip:P.drip/100,pull:P.pull/100,vr:voidR});
   br.dx=br.dy=0;
   const now=performance.now();if(P.auto>0&&now-lastKey>P.auto*1000)wantKey=true;
   run(PR.mosh,B.s1,Object.assign({st:B.s0.t,vec:B.vec.t,pic:B.pic.t,cur:B.cur.t,prv:B.prv.t,res:R,tick:h,block,S,ghost:!still&&primed>1&&fresh?P.ghost/100:0,heal:P.heal/100,ink:P.ink/100,key:wantKey?1:0},panelU()));
@@ -906,7 +916,7 @@ document.querySelector('label[for=audFile]').addEventListener("keydown",e=>{if(e
 function makeLoop(){if(!A.el){A.el=new Audio();A.el.loop=true;A.el.addEventListener("error",()=>{$("audName").textContent="Couldn't play that file. Try MP3, WAV or M4A."})}}
 function audioGraph(){
   if(!A.ready){const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return false;
-    try{A.ctx=new AC();A.bus=A.ctx.createGain();A.gain=A.ctx.createGain();A.gain.gain.value=$("vol").value/100;A.an=A.ctx.createGain();A.vad=A.ctx.createGain();A.dest=A.ctx.createMediaStreamDestination();
+    try{A.ctx=new AC({latencyHint:"interactive"});A.bus=A.ctx.createGain();A.gain=A.ctx.createGain();A.gain.gain.value=$("vol").value/100;A.an=A.ctx.createGain();A.vad=A.ctx.createGain();A.dest=A.ctx.createMediaStreamDestination();
       A.bus.connect(A.an);A.bus.connect(A.dest);A.bus.connect(A.gain);A.gain.connect(A.ctx.destination);A.ready=true;listen()}catch(e){return false}}
   if(A.el&&!A.src){try{A.src=A.ctx.createMediaElementSource(A.el);A.src.connect(A.bus)}catch(e){}}
   if(A.ctx.state==="suspended")A.ctx.resume();return true}
@@ -921,30 +931,37 @@ function applyVidSound(){
 $("vidSound").addEventListener("change",applyVidSound);
 const vidAudible=()=>{const i=soundItem();return !!(A.ready&&$("vidSound").checked&&i&&!i.el.paused&&!i.el.muted)};
 const micLive=()=>!!(A.mic&&cam&&cam.getAudioTracks().some(t=>t.readyState==="live"&&t.enabled));
-$("camMic").addEventListener("change",()=>{if(!cam)return;const t=cam.getAudioTracks();t.forEach(x=>x.enabled=$("camMic").checked);if($("camMic").checked&&!t.length)say("Stop and restart the camera to add the mic.")});
+$("camMic").addEventListener("change",()=>{if(!cam)return;const t=cam.getAudioTracks();t.concat(A.rawS?A.rawS.getTracks():[]).forEach(x=>x.enabled=$("camMic").checked);if($("camMic").checked&&!t.length)say("Stop and restart the camera to add the mic.")});
 const playingSound=()=>A.ready&&((A.el&&!A.el.paused)||vidAudible()),sounding=()=>playingSound()||(A.ready&&micLive());
 document.addEventListener("pointerdown",()=>{if(A.ctx&&A.ctx.state==="suspended")A.ctx.resume();if(playing&&$("vidSound").checked&&soundItem()&&soundItem().el.muted)applyVidSound()},true);
 document.addEventListener("click",()=>{if(playing&&$("vidSound").checked&&soundItem()&&soundItem().el.muted)applyVidSound()},true);
 $("audPlay").onclick=()=>{if(!A.el)return;if(!audioGraph()){$("audName").textContent="This browser can't analyze audio.";return}
   if(A.el.paused)A.el.play().then(()=>{$("audPlay").textContent="Stop loop"},()=>{$("audName").textContent="Playback was blocked. Tap Play again."});
   else{A.el.pause();A.el.currentTime=0;$("audPlay").textContent="Play loop"}};
+$("punch").addEventListener("input",()=>{$("punchVal").textContent=$("punch").value+"%"});
 $("sens").addEventListener("input",()=>{$("sensVal").textContent=$("sens").value});
 $("vol").addEventListener("input",()=>{$("volVal").textContent=$("vol").value+"%";if(A.gain&&tv.paused)A.gain.gain.value=$("vol").value/100});
 $("bpm").addEventListener("input",()=>{$("bpmVal").textContent=$("bpm").value+" BPM"});
 $("everyN").addEventListener("input",()=>{A.count=0});
-let kickT=0,autoLast=0;
-function beat(){const d=$("kickDot");d.classList.add("hit");clearTimeout(kickT);kickT=setTimeout(()=>d.classList.remove("hit"),90);
+let kickT=0,autoLast=0,jolt=0;
+function beat(){jolt=1;acc=Math.max(acc,1); // draw it on the very next frame
+  const d=$("kickDot");d.classList.add("hit");clearTimeout(kickT);kickT=setTimeout(()=>d.classList.remove("hit"),90);
   const k=$("kickDo").value;if(A.count++%+$("everyN").value===0&&k)$(k).click()}
-function autoTick(now){if(!$("autoOn").checked||playingSound())return;const iv=60000/$("bpm").value;if(now-autoLast>=iv){autoLast=now-autoLast>iv*2?now:autoLast+iv;beat()}}
+// silent clock: counts beats and changes the picture, whatever the sound is doing; it waits while you watch a recording
+const autoSay=()=>{const t=60/$("bpm").value*$("autoN").value;$("autoMsg").textContent=$("autoBg").checked?"A change every "+(t<10?t.toFixed(1).replace(".0",""):Math.round(t))+(t===1?" second.":" seconds."):"Off. Randomize still works by hand."};
+for(const i of ["autoBg","autoN","bpm"])$(i).addEventListener("input",()=>{autoLast=performance.now();autoSay()});
+function nextPhoto(){if(pool.length){rollPhoto();return}const o=items.filter(i=>i.kind==="photo"&&i!==pic);if(o.length)setPic(o[Math.floor(Math.random()*o.length)])}
+function autoTick(now){if(!$("autoBg").checked||!tv.paused){autoLast=now;return}const iv=60000/$("bpm").value*$("autoN").value;if(!autoLast)autoLast=now;
+  if(now-autoLast>=iv){autoLast=now-autoLast>iv*2?now:autoLast+iv;acc=Math.max(acc,1);if($("autoDo").value==="photo")nextPhoto();else $("rand").click()}}
 function kickTick(){
   const it=soundItem(),from=[];if(A.el&&!A.el.paused)from.push("the audio loop");if(vidAudible())from.push(it.name);if(micLive())from.push("your mic");
-  const m=(!A.ready||!from.length?"Not listening yet. Play a loop, a video with sound, or turn on the camera mic.":"Listening to "+from.join(" and ")+". "+A.count2+(A.count2===1?" kick heard.":" kicks heard."))+($("kickDo").value?"":" Kick does is set to Nothing.");
+  const m=(!A.ready||!from.length?"Not listening yet. Play a loop, a video with sound, or turn on the camera mic.":"Listening to "+from.join(" and ")+". "+A.count2+(A.count2===1?" kick heard.":" kicks heard."))+($("kickDo").value?"":"");
   if($("kickMsg").textContent!==m)$("kickMsg").textContent=m;
   if(A.voice&&!micLive()&&!vidAudible())A.voice=false;$("voiceDot").classList.toggle("hit",!!A.voice)}
 const EARS=`registerProcessor("ears",class extends AudioWorkletProcessor{
   constructor(){super();const f=sampleRate;
     const bq=(type,fc)=>{const w=2*Math.PI*fc/f,c=Math.cos(w),al=Math.sin(w)/1.414,a0=1+al,k=type==="lp"?(1-c)/2:(1+c)/2;return{b0:k/a0,b1:(type==="lp"?2*k:-2*k)/a0,b2:k/a0,a1:-2*c/a0,a2:(1-al)/a0,x1:0,x2:0,y1:0,y2:0}};
-    this.kl=[bq("lp",115),bq("lp",115)];this.vb=[bq("hp",140),bq("hp",140),bq("lp",3200)];
+    this.kl=[bq("lp",150),bq("lp",150)];this.vb=[bq("hp",140),bq("hp",140),bq("lp",3200)];
     this.me=0;this.ks=.38;this.vs=.5;this.env=0;this.hist=new Float32Array(Math.ceil(.09*f/128)).fill(-90);this.hi=0;this.avg=-70;this.peak=-70;this.wait=0;
     this.dec=Math.max(1,Math.round(f/12000));this.fr=f/this.dec;this.n=Math.round(this.fr*.045);this.buf=new Float32Array(this.n);this.bi=0;this.di=0;this.floor=-60;this.low=0;this.run=0;this.hold=0;this.on=false;
     this.port.onmessage=e=>Object.assign(this,e.data)}
@@ -963,7 +980,8 @@ const EARS=`registerProcessor("ears",class extends AudioWorkletProcessor{
   voice(){const b=this.buf,n=this.n,T=n/this.fr;let e=0;for(const v of b)e+=v*v;const db=10*Math.log10(e/n+1e-10);let best=0;
     const lowDb=10*Math.log10(this.low/(n*this.dec)+1e-10);this.low=0;
     if(db>-62)for(let l=Math.floor(this.fr/420);l<=this.fr/75&&l<n*.7;l++){let c=0,p=0,q=0;for(let i=0;i+l<n;i++){c+=b[i]*b[i+l];p+=b[i]*b[i];q+=b[i+l]*b[i+l]}c/=Math.sqrt(p*q)+1e-9;if(c>best)best=c}
-    const hit=db>this.floor+14-12*this.vs&&db>-38-26*this.vs&&best>.8-.36*this.vs&&lowDb-db<12;
+    // the ring of a drum has a pitch too, so just after a kick nothing new counts as a voice
+    const hit=(this.on||this.wait<=.03)&&db>this.floor+14-12*this.vs&&db>-38-26*this.vs&&best>.8-.36*this.vs&&lowDb-db<12;
     this.floor=db<this.floor?db*.4+this.floor*.6:Math.min(this.floor+T*1.2,-28);
     this.run=hit?this.run+1:Math.max(0,this.run-.5);if(hit&&this.run>=2){this.run=3;this.hold=.4}else this.hold-=T;
     const on=this.hold>0;if(on!==this.on){this.on=on;this.port.postMessage({voice:on})}}
@@ -971,7 +989,7 @@ const EARS=`registerProcessor("ears",class extends AudioWorkletProcessor{
 function listen(){
   if(!A.ctx.audioWorklet)return;const u=URL.createObjectURL(new Blob([EARS],{type:"text/javascript"}));
   A.ctx.audioWorklet.addModule(u).then(()=>{const e=A.ears=new AudioWorkletNode(A.ctx,"ears",{numberOfInputs:2,numberOfOutputs:1});A.an.connect(e,0,0);A.vad.connect(e,0,1);e.connect(A.ctx.destination);
-    e.port.onmessage=m=>{if("voice" in m.data)A.voice=m.data.voice;else{A.count2++;if(!$("autoOn").checked||playingSound())beat()}};tune()}).catch(x=>console.error(x));
+    e.port.onmessage=m=>{if("voice" in m.data)A.voice=m.data.voice;else{A.count2++;beat()}};tune()}).catch(x=>console.error(x));
 }
 function tune(){if(A.ears)A.ears.port.postMessage({ks:$("sens").value/100,vs:$("vsens").value/100})}
 $("sens").addEventListener("input",tune);$("vsens").addEventListener("input",()=>{$("vsensVal").textContent=$("vsens").value;tune()});
@@ -1001,10 +1019,15 @@ $("export").onclick=()=>{
 /* the last recording plays right under the live screen */
 const tv=$("takeVid");let take=null;
 const stampName=ext=>{const d=new Date(),z=n=>pad(n,2);return "Datamosh "+d.getFullYear()+"-"+z(d.getMonth()+1)+"-"+z(d.getDate())+" at "+z(d.getHours())+"."+z(d.getMinutes())+"."+z(d.getSeconds())+"."+ext},where=t=>{$("takeWhere").textContent=t};
+let seeking=false;
+// drag anywhere along the bar; the picture follows as you go
+$("takeSeek").addEventListener("input",()=>{if(!take||!isFinite(tv.duration))return;seeking=true;tv.currentTime=$("takeSeek").value/1000*tv.duration;takeUI()});
+$("takeSeek").addEventListener("change",()=>{seeking=false;$("takeSeek").blur()});
+setInterval(()=>{if(take&&!seeking&&isFinite(tv.duration)&&tv.duration)$("takeSeek").value=tv.currentTime/tv.duration*1000},80);
 const clock=t=>Math.floor(t/60)+":"+pad(Math.floor(t%60),2);
 function takeUI(){const on=!tv.paused;$("takePlay").textContent=on?"Pause":"Play";if(A.gain)A.gain.gain.value=on?0:$("vol").value/100;
   $("takeTime").textContent=isFinite(tv.duration)?clock(tv.currentTime)+" / "+clock(tv.duration):""}
-function showTake(blob,name){if(take)URL.revokeObjectURL(take.url);take={blob,name,url:URL.createObjectURL(blob)};keepSmall=false;where((standalone()?"In your downloads as "+name+". ":"")+"Space plays and pauses.");$("take").hidden=false;tv.src=take.url;tv.load();fit()}
+function showTake(blob,name){if(take)URL.revokeObjectURL(take.url);take={blob,name,url:URL.createObjectURL(blob)};keepSmall=false;where((standalone()?"In your downloads as "+name+". ":"")+"Space plays and pauses. Left and right arrows skip.");$("take").hidden=false;tv.src=take.url;tv.load();fit()}
 // some recordings carry no length until the player has looked for the end
 tv.addEventListener("loadedmetadata",()=>{fit();if(!isFinite(tv.duration)){tv.addEventListener("timeupdate",()=>{tv.currentTime=0},{once:true});tv.currentTime=1e7}takeUI()});
 for(const n of ["play","pause","timeupdate","durationchange"])tv.addEventListener(n,takeUI);
@@ -1025,6 +1048,8 @@ $("takeX").onclick=()=>{tv.pause();takeBig(false);$("take").hidden=true;tv.remov
 // space belongs to the recording once there is one; Enter still presses buttons
 for(const n of ["keydown","keyup"])addEventListener(n,e=>{
   if(e.key==="Escape"&&n==="keydown"&&take){keepSmall=true;takeBig(false)}
+  if(/^Arrow(Left|Right)$/.test(e.key)&&n==="keydown"&&take&&!rec&&isFinite(tv.duration)&&!/SELECT|INPUT|TEXTAREA/.test(e.target.tagName)){ // a twentieth of the recording at a time, at least one second
+    e.preventDefault();const d=Math.max(1,tv.duration/20)*(e.key==="ArrowLeft"?-1:1);tv.currentTime=clamp(tv.currentTime+d,0,Math.max(0,tv.duration-.05));takeUI();return}
   if(e.key!==" "||!take||rec||/SELECT|TEXTAREA|LABEL/.test(e.target.tagName))return;
   e.preventDefault();e.stopPropagation();if(n==="keydown"&&!e.repeat)takeToggle()},true);
 let rec=null,recTimer=0;
@@ -1045,7 +1070,7 @@ $("rec").onclick=()=>{
 };
 
 /* ---------- remembering the last session, in this browser only ---------- */
-const LS="datamosher.v1",UI=["vsens","amt","randType","randLay","kickDo","everyN","sens","vol","autoOn","bpm","vidSound","camMic","recAudio","recFps","expK"];
+const LS="datamosher.v1",UI=["punch","vsens","amt","randType","randLay","kickDo","everyN","sens","vol","autoBg","autoDo","autoN","bpm","vidSound","camMic","recAudio","recFps","expK"];
 let dbP=null,forgetting=false,saveT=0,saveWait=0,saving=false,sid=Date.now(),lastLS="";
 const db=()=>dbP||(dbP=new Promise((ok,no)=>{const q=indexedDB.open("datamosher",1);q.onupgradeneeded=()=>q.result.createObjectStore("kv");q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error)}));
 async function kv(mode,fn){const d=await db();return new Promise((ok,no)=>{const t=d.transaction("kv",mode),q=fn(t.objectStore("kv"));t.oncomplete=()=>ok(q&&q.result);t.onerror=t.onabort=()=>no(t.error)})}
@@ -1164,7 +1189,7 @@ async function start(d){
   if(!items.includes(pic))pic=items[0];if(still||!items.includes(mot))mot=pic;
   if(p||q)say(camWas?"Picked up where you left off. Your camera was the motion: press Use camera to turn it back on.":"Picked up where you left off.");
   if(camWas){$("camBtn").classList.add("primary");$("camBtn").addEventListener("click",()=>$("camBtn").classList.remove("primary"),{once:true})}
-  syncUI();resize();wake(pic);wake(mot);applyVidSound();ready=true;paintBins();requestAnimationFrame(frame);if(P.mouth)loadFaces();restoreFolder();restoreClips();
+  syncUI();resize();wake(pic);wake(mot);applyVidSound();ready=true;autoSay();paintBins();requestAnimationFrame(frame);if(P.mouth)loadFaces();restoreFolder();restoreClips();
 }
 if(hot&&hot.ready)hot.ready(start);else start(null);
 })();
