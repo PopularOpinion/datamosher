@@ -323,7 +323,7 @@ view.addEventListener("webglcontextlost",e=>{e.preventDefault();fatal("The graph
 /* ---------- parameters ---------- */
 const DEF={type:"bleed",follow:85,hold:22,tail:41,blockP:4,speed:30,chaos:22,ghost:16,heal:0.5,auto:7,
   swirl:-3,push:3,pang:180,burst:3,drip:0,
-  cx:67,cy:58,vsize:37,pull:47,flats:1,clean:1,tilt:50,ink:40,seed:11,card:1,cardS:60,rulers:0,vlines:0,mouth:1,mFrom:"both",mWhen:"voice",mFade:1.5,mShape:38,mEvery:2,mSize:200,mX:9,mY:4,
+  cx:67,cy:58,vsize:37,pull:47,flats:1,clean:1,tilt:50,ink:40,seed:11,card:1,cardS:60,rulers:0,vlines:0,mouth:1,mFrom:"both",mWhen:"voice",mFade:0.75,rev:2,mShape:38,mEvery:2,mSize:200,mX:9,mY:4,
   tone:"0",con:170,bri:-2,grain:38,gBg:0,cRed:"#ff1408",cYel:"#f7c600",cBlk:"#101213",cWht:"#ffecd4",cCard:"#ffeab8",aspect:"16:9",size:"1280"};
 let P=Object.assign({},DEF),mine=null;
 const VKEYS=["follow","hold","tail","chaos","ghost","heal","swirl","push","pang","burst","drip"];
@@ -341,7 +341,7 @@ const G={
  gVec:[["follow","Clip motion",0,500,5,"%",[40,320]],["hold","Repeat each motion",0,120,1," fr",[0,70]],["tail","Motion lingers",0,98,1,"%",[0,95]],["blockP","Block size",1,7,1," px",[3,5]],["speed","Mosh speed",4,60,1," /s"],["chaos","Vector chaos",0,100,1,"%",[0,45]],["ghost","Ghost of motion clip",0,100,1,"%",[0,40]],["heal","Blocks healing",0,20,0.1,"%",[0.1,2.5]],["auto","Fresh picture every",0,30,1," s"]],
  gForce:[["swirl","Swirl",-16,16,1,"%",[-16,16]],["push","Push",0,100,1,"%",[10,60]],["pang","Push angle",0,360,15,"°",[0,360]],["burst","Burst / implode",-100,100,1,"%",[-40,50]],["drip","Drip",0,100,1,"%",[20,80]]],
  gCol:[["flats","Flat red and yellow planes",0,4,1,"",[0,4]],["clean","Clean photo panels",0,4,1,"",[0,3]],["tilt","Chance of 15° tilt",0,100,5,"%"],["ink","Color where it moves",0,100,1,"%",[0,60]],["vsize","Black void size",0,100,1,"%",[0,60]],["pull","Void pull",-100,100,1,"%",[-20,70]],["cx","Center X",0,100,1,"%",[20,80]],["cy","Center Y",0,100,1,"%",[20,80]],["cardS","Library card size",10,150,5,"%"]],
- gMouth:[["mFade","Fade out after voice",0,5,0.1," s"],["mEvery","New random shape every",0,10,0.5," s"],["mShape","Cutout shape",1,60,1,""],["mSize","Cutout size",100,300,1,"%",[110,220]],["mX","Shift X",-50,50,1,"%",[-30,30]],["mY","Shift Y",-50,50,1,"%",[-30,30]]],
+ gMouth:[["mFade","Fade out after voice",0,5,0.05," s"],["mEvery","New random shape every",0,10,0.5," s"],["mShape","Cutout shape",1,60,1,""],["mSize","Cutout size",100,300,1,"%",[110,220]],["mX","Shift X",-50,50,1,"%",[-30,30]],["mY","Shift Y",-50,50,1,"%",[-30,30]]],
  gPrint:[["con","Contrast",40,300,5,"%",[100,200]],["bri","Brightness",-50,50,1,"%",[-10,15]],["gBg","Background grain",0,100,1,"%"],["grain","Mouth grain",0,100,1,"%",[20,60]]]
 };
 const LAYK={flats:1,clean:1,tilt:1,vsize:1,cx:1,cy:1,seed:1},SEL=["tone","mFrom","mWhen","cRed","cYel","cBlk","cWht","cCard","aspect","size"];
@@ -1022,9 +1022,11 @@ const get=k=>kv("readonly",o=>o.get(k)).catch(()=>undefined),put=(k,v)=>forgetti
 function saveControls(){if(forgetting)return;const u={};for(const i of UI){const e=$(i);u[i]=e.type==="checkbox"?e.checked:e.value}const j=JSON.stringify({P,u});if(j!==lastLS)try{localStorage.setItem(LS,j);lastLS=j}catch(e){}}
 const LSD="datamosher.defaults",getUI=()=>{const u={};for(const i of UI){const e=$(i);u[i]=e.type==="checkbox"?e.checked:e.value}return u},UI0=getUI();
 // only known settings, inside their sliders' limits, are taken from anything stored
-function cleanP(p){const o=Object.assign({},DEF);if(p)for(const k in DEF)if(typeof p[k]===typeof DEF[k])o[k]=p[k];
+function cleanP(p){const o=Object.assign({},DEF);
+  // sessions saved before the fade was halved still hold the old default
+  if(p&&!(p.rev>=2)&&p.mFade===1.5)p=Object.assign({},p,{mFade:DEF.mFade});if(p)for(const k in DEF)if(typeof p[k]===typeof DEF[k])o[k]=p[k];
   for(const g in G)for(const x of G[g])o[x[0]]=clamp(o[x[0]],x[2],x[3]);
-  if(!TYPES[o.type])o.type=DEF.type;
+  o.rev=DEF.rev;if(!TYPES[o.type])o.type=DEF.type;
   for(const k of SEL)if($(k).tagName==="SELECT"&&![...$(k).options].some(q=>q.value===o[k]))o[k]=DEF[k];
   return o}
 function setUI(u){for(const i of UI){const e=$(i),v=(u||{})[i];if(v===undefined)continue;if(e.type==="checkbox"){if(e.checked!==!!v){e.checked=!!v;e.dispatchEvent(new Event("change"))}}else{e.value=v;if(e.type==="range")e.dispatchEvent(new Event("input"))}}}
