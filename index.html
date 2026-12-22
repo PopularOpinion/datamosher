@@ -275,13 +275,13 @@ void main(){
   if(ink>0.&&a>5.&&h1(vec3(b,tick+.25))<ink*.035*min(a/14.,1.5)){float w=h1(vec3(b,tick+.75));o=w<.6?vec4(vec3(.35),.66):w<.88?vec4(vec3(.8),.33):vec4(0);}
 }</script>
 <script type="x" id="sShow">
-uniform sampler2D st,pic,cur,mk;uniform vec2 res,outRes;uniform float tone,con,bri,grain,gt,k;uniform vec3 R,Y,B,W;
+uniform sampler2D st,pic,cur,mk;uniform vec2 res,outRes;uniform float tone,con,bri,grain,gBg,gt,k;uniform vec3 R,Y,B,W;
 uniform sampler2D rp,rm;uniform vec2 uMV[28];uniform vec4 uMO[4];uniform vec4 uMS;uniform int uMN;
 bool inMouth(int m,vec2 p){bool c=false;int j=6;for(int i=0;i<7;i++){vec2 a=uMV[m*7+i],b=uMV[m*7+j];if((a.y>p.y)!=(b.y>p.y)&&p.x<(b.x-a.x)*(p.y-a.y)/(b.y-a.y)+a.x)c=!c;j=i;}return c;}
-vec3 pr(vec3 c,vec2 p){
+vec3 pr(vec3 c,vec2 p,float gr){
   float g=(h1(vec3(floor(p*res/1.5),gt))+h1(vec3(floor(p*res/2.6)+40.,gt))-1.);
   c=(c-.5)*con+.5+bri;float l=clamp(lum(c),0.,1.);
-  float gg=g*grain*(.35+.65*(1.-abs(l*2.-1.)));
+  float gg=g*gr*(.35+.65*(1.-abs(l*2.-1.)));
   if(tone<.5)return clamp(c+gg,0.,1.);
   if(tone>3.5){ // vintage: an old print, with half the color gone, milky blacks, cream whites and a little warmth
     c=clamp(c,0.,1.);c=mix(vec3(lum(c)),c,.5);c=c*c*(3.-2.*c)*.35+c*.65;
@@ -292,13 +292,13 @@ vec3 pr(vec3 c,vec2 p){
 void main(){
   vec2 u=vec2(v.x,1.-v.y);vec2 p=u*res;
   vec4 c=texelFetch(st,ivec2(clamp(p,vec2(0),res-1.)),0);
-  vec3 q=c.a>.9?pr(c.rgb,u):c.a>.5?R:c.a>.2?Y:B;
-  for(int i=0;i<uPN;i++){float kd=uPA[i].y;if(kd<2.5&&inPanel(i,p,res)){vec2 s=clamp(u+uPA[i].zw,0.,1.);q=kd<1.5?pr(texture(pic,s).rgb,u):pr(texture(cur,s).rgb,u);}}
+  vec3 q=c.a>.9?pr(c.rgb,u,gBg):c.a>.5?R:c.a>.2?Y:B;
+  for(int i=0;i<uPN;i++){float kd=uPA[i].y;if(kd<2.5&&inPanel(i,p,res)){vec2 s=clamp(u+uPA[i].zw,0.,1.);q=kd<1.5?pr(texture(pic,s).rgb,u,gBg):pr(texture(cur,s).rgb,u,gBg);}}
   vec4 m=texture(mk,u);q=mix(q,m.rgb/max(m.a,.001),m.a);
   // the card gets no moving grain: paper holds still
   // mouths go last, read from the untouched source frame so nothing can cover or crop them
   for(int i=0;i<uMN;i++)if(inMouth(i,p)){bool a=uMO[i].z<.5;vec2 s=(u-uMO[i].xy-.5)*(a?uMS.xy:uMS.zw)+.5;
-    q=(s.x<0.||s.y<0.||s.x>1.||s.y>1.)?B:pr(a?texture(rp,s).rgb:texture(rm,s).rgb,u);}
+    q=(s.x<0.||s.y<0.||s.x>1.||s.y>1.)?B:pr(a?texture(rp,s).rgb:texture(rm,s).rgb,u,grain);}
   o=vec4(q,1.);
 }</script>
 
@@ -317,7 +317,7 @@ view.addEventListener("webglcontextlost",e=>{e.preventDefault();fatal("The graph
 const DEF={type:"bleed",follow:85,hold:22,tail:41,blockP:4,speed:30,chaos:22,ghost:16,heal:0.5,auto:7,
   swirl:-3,push:3,pang:180,burst:3,drip:0,
   cx:67,cy:58,vsize:37,pull:47,flats:1,clean:1,tilt:50,ink:40,seed:11,card:1,cardS:60,rulers:0,vlines:0,mouth:1,mFrom:"both",mWhen:"voice",mShape:38,mEvery:2,mSize:200,mX:9,mY:4,
-  tone:"0",con:170,bri:-2,grain:38,cRed:"#ff1408",cYel:"#f7c600",cBlk:"#101213",cWht:"#ffecd4",cCard:"#ffeab8",aspect:"16:9",size:"1280"};
+  tone:"0",con:170,bri:-2,grain:38,gBg:0,cRed:"#ff1408",cYel:"#f7c600",cBlk:"#101213",cWht:"#ffecd4",cCard:"#ffeab8",aspect:"16:9",size:"1280"};
 let P=Object.assign({},DEF),mine=null;
 const VKEYS=["follow","hold","tail","chaos","ghost","heal","swirl","push","pang","burst","drip"];
 const V0={follow:0,hold:0,tail:0,chaos:0,ghost:0,heal:0.2,swirl:0,push:0,pang:15,burst:0,drip:0};
@@ -335,7 +335,7 @@ const G={
  gForce:[["swirl","Swirl",-16,16,1,"%",[-16,16]],["push","Push",0,100,1,"%",[10,60]],["pang","Push angle",0,360,15,"°",[0,360]],["burst","Burst / implode",-100,100,1,"%",[-40,50]],["drip","Drip",0,100,1,"%",[20,80]]],
  gCol:[["flats","Flat red and yellow planes",0,4,1,"",[0,4]],["clean","Clean photo panels",0,4,1,"",[0,3]],["tilt","Chance of 15° tilt",0,100,5,"%"],["ink","Color where it moves",0,100,1,"%",[0,60]],["vsize","Black void size",0,100,1,"%",[0,60]],["pull","Void pull",-100,100,1,"%",[-20,70]],["cx","Center X",0,100,1,"%",[20,80]],["cy","Center Y",0,100,1,"%",[20,80]],["cardS","Library card size",10,150,5,"%"]],
  gMouth:[["mEvery","New random shape every",0,10,0.5," s"],["mShape","Cutout shape",1,60,1,""],["mSize","Cutout size",100,300,1,"%",[110,220]],["mX","Shift X",-50,50,1,"%",[-30,30]],["mY","Shift Y",-50,50,1,"%",[-30,30]]],
- gPrint:[["con","Contrast",40,300,5,"%",[100,200]],["bri","Brightness",-50,50,1,"%",[-10,15]],["grain","Grain",0,100,1,"%",[10,50]]]
+ gPrint:[["con","Contrast",40,300,5,"%",[100,200]],["bri","Brightness",-50,50,1,"%",[-10,15]],["gBg","Background grain",0,100,1,"%"],["grain","Mouth grain",0,100,1,"%",[20,60]]]
 };
 const LAYK={flats:1,clean:1,tilt:1,vsize:1,cx:1,cy:1,seed:1},SEL=["tone","mFrom","mWhen","cRed","cYel","cBlk","cWht","cCard","aspect","size"];
 const inputs={};
@@ -648,7 +648,7 @@ function step(){
 }
 const rgb=h=>{const n=parseInt(h.slice(1),16);return[(n>>16)/255,(n>>8&255)/255,(n&255)/255]};
 function show(){
-  run(PR.show,null,Object.assign({st:B.s0.t,pic:B.pic.t,cur:B.cur.t,mk:mkT,res:[W,H],tone:+P.tone,con:P.con/100,bri:P.bri/100,grain:P.grain/100,gt:tick%97,R:rgb(P.cRed),Y:rgb(P.cYel),B:rgb(P.cBlk),W:rgb(P.cWht)},panelU(),mouthU()));
+  run(PR.show,null,Object.assign({st:B.s0.t,pic:B.pic.t,cur:B.cur.t,mk:mkT,res:[W,H],tone:+P.tone,con:P.con/100,bri:P.bri/100,grain:P.grain/100,gBg:P.gBg/100,gt:tick%97,R:rgb(P.cRed),Y:rgb(P.cYel),B:rgb(P.cBlk),W:rgb(P.cWht)},panelU(),mouthU()));
 }
 
 /* ---------- mouths: face landmarks (MediaPipe), each in its own cutout. Shapes match the Halftone Slicer ---------- */
