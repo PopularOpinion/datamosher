@@ -308,7 +308,7 @@ view.addEventListener("webglcontextlost",e=>{e.preventDefault();fatal("The graph
 /* ---------- parameters ---------- */
 const DEF={type:"bleed",follow:100,hold:0,tail:60,blockP:4,speed:30,chaos:0,ghost:12,heal:0.2,auto:7,
   swirl:0,push:0,pang:15,burst:0,drip:0,
-  cx:62,cy:44,vsize:34,pull:20,flats:2,clean:2,tilt:50,ink:12,seed:11,card:1,rulers:0,vlines:0,mouth:1,mFrom:"both",mWhen:"voice",mShape:7,mEvery:2,mSize:140,mX:0,mY:0,
+  cx:62,cy:44,vsize:34,pull:20,flats:2,clean:2,tilt:50,ink:12,seed:11,card:1,cardS:25,rulers:0,vlines:0,mouth:1,mFrom:"both",mWhen:"voice",mShape:7,mEvery:2,mSize:140,mX:0,mY:0,
   tone:"1",con:135,bri:4,grain:18,cRed:"#ff1408",cYel:"#f7c600",cBlk:"#101213",cWht:"#ffecd4",aspect:"16:9",size:"1280"};
 let P=Object.assign({},DEF);
 const VKEYS=["follow","hold","tail","chaos","ghost","heal","swirl","push","pang","burst","drip"];
@@ -325,7 +325,7 @@ const TYPES={
 const G={
  gVec:[["follow","Clip motion",0,500,5,"%",[40,320]],["hold","Repeat each motion",0,120,1," fr",[0,70]],["tail","Motion lingers",0,98,1,"%",[0,95]],["blockP","Block size",1,7,1," px",[3,5]],["speed","Mosh speed",4,60,1," /s"],["chaos","Vector chaos",0,100,1,"%",[0,45]],["ghost","Ghost of motion clip",0,100,1,"%",[0,40]],["heal","Blocks healing",0,20,0.1,"%",[0.1,2.5]],["auto","Fresh picture every",0,30,1," s"]],
  gForce:[["swirl","Swirl",-16,16,1,"%",[-16,16]],["push","Push",0,100,1,"%",[10,60]],["pang","Push angle",0,360,15,"°",[0,360]],["burst","Burst / implode",-100,100,1,"%",[-40,50]],["drip","Drip",0,100,1,"%",[20,80]]],
- gCol:[["flats","Flat red and yellow planes",0,4,1,"",[0,4]],["clean","Clean photo panels",0,4,1,"",[0,3]],["tilt","Chance of 15° tilt",0,100,5,"%"],["ink","Color where it moves",0,100,1,"%",[0,60]],["vsize","Black void size",0,100,1,"%",[0,60]],["pull","Void pull",-100,100,1,"%",[-20,70]],["cx","Center X",0,100,1,"%",[20,80]],["cy","Center Y",0,100,1,"%",[20,80]]],
+ gCol:[["flats","Flat red and yellow planes",0,4,1,"",[0,4]],["clean","Clean photo panels",0,4,1,"",[0,3]],["tilt","Chance of 15° tilt",0,100,5,"%"],["ink","Color where it moves",0,100,1,"%",[0,60]],["vsize","Black void size",0,100,1,"%",[0,60]],["pull","Void pull",-100,100,1,"%",[-20,70]],["cx","Center X",0,100,1,"%",[20,80]],["cy","Center Y",0,100,1,"%",[20,80]],["cardS","Library card size",10,150,5,"%"]],
  gMouth:[["mEvery","New random shape every",0,10,0.5," s"],["mShape","Cutout shape",1,60,1,""],["mSize","Cutout size",100,300,1,"%",[110,220]],["mX","Shift X",-50,50,1,"%",[-30,30]],["mY","Shift Y",-50,50,1,"%",[-30,30]]],
  gPrint:[["con","Contrast",40,300,5,"%",[100,200]],["bri","Brightness",-50,50,1,"%",[-10,15]],["grain","Grain",0,100,1,"%",[10,50]]]
 };
@@ -745,7 +745,7 @@ function vecStats(){
 
 /* ---------- library card: a photo of a worn card, with the live vector readings written on it by hand ---------- */
 // left column: how many pixels that spot is pushed per step. right column: the direction, in degrees
-const LINES=[149,209,271,333,396,458],CARD={img:null,tint:null,key:"",rows:LINES.map(()=>null),next:0,t:0};
+const LINES=[149,209,271,333,396,458],CARD={img:null,tint:null,key:"",cells:Array.from({length:LINES.length*2},()=>({s:"",seed:1,at:0,beat:0,shift:0}))};
 {const c=JSON.parse(src("cardart")),i=new Image();i.onload=()=>{CARD.img=i;markT=0};i.src=c.photo;
  const f=new FontFace("Card Hand","url("+c.hand+")");f.load().then(()=>{document.fonts.add(f);markT=0},()=>{})}
 function tintCard(){ // print the photo in the same black and white as the rest of the picture
@@ -759,12 +759,15 @@ function write(x,t,X,Y,size,seed,shown){ // no two characters sit quite the same
   x.restore()}
 function drawCard(x,w,h,u,st){
   if(!CARD.img)return;tintCard();const now=performance.now();
-  // one line at a time is written over with the newest reading, so the card stays readable while it changes
-  if(now-CARD.t>450||!CARD.rows[LINES.length-1]){CARD.t=now;const i=CARD.next,v=st.all[i];CARD.next=(i+1)%LINES.length;
-    CARD.rows[i]={a:(v?v.m/S:0).toFixed(1),b:v&&v.m>.05?Math.round((Math.atan2(-v.y,v.x)*180/Math.PI+360)%360)+"\u00b0":"0\u00b0",seed:Math.floor(Math.random()*1e6),t:now}}
-  const i=CARD.tint,k=250*u/i.height,m=26*u;x.save();x.translate(w-m-i.width*k/2,h-m-i.height*k/2);x.rotate(-.045);x.scale(k,k);x.translate(-i.width/2,-i.height/2);
+  // all twelve numbers keep their own time: each has a private tempo that it drops every few seconds, plus stumbles, bursts and blinks
+  CARD.cells.forEach((c,n)=>{if(now<c.at)return;const v=st.all[n>>1],R=Math.random;
+    if(now>c.shift){c.beat=70+Math.pow(R(),2)*900;c.shift=now+600+R()*3200}
+    if(c.s&&R()<.16){c.s="";c.at=now+40+R()*130;return}
+    c.s=n%2?(v&&v.m>.05?Math.round((Math.atan2(-v.y,v.x)*180/Math.PI+360)%360):0)+"\u00b0":(v?v.m/S:0).toFixed(1);c.seed=Math.floor(R()*1e6);
+    c.at=now+(R()<.22?45+R()*60:c.beat*(.35+R()*1.5))});
+  const i=CARD.tint,k=250*u/i.height*P.cardS/100,m=(12+14*P.cardS/100)*u;x.save();x.translate(w-m-i.width*k/2,h-m-i.height*k/2);x.rotate(-.045);x.scale(k,k);x.translate(-i.width/2,-i.height/2);x.imageSmoothingQuality="high";
   x.drawImage(i,0,0);x.globalCompositeOperation="multiply";x.fillStyle=P.cBlk;x.textAlign="left";x.textBaseline="alphabetic";
-  CARD.rows.forEach((q,n)=>{if(!q)return;const s=Math.floor((now-q.t)/45)+1;write(x,q.a,44,LINES[n],47,q.seed,s);write(x,q.b,262,LINES[n],47,q.seed+5,s-q.a.length)});
+  CARD.cells.forEach((c,n)=>write(x,c.s,n%2?262:44,LINES[n>>1],47,c.seed,9));
   x.restore();
 }
 
@@ -814,7 +817,7 @@ function frame(now){
   if(!n&&!layDirty)return;
   while(n-->0)step();
   layDirty=false;
-  if(now-markT>120){readVec();drawMarks(W,H);markT=now}
+  if(now-markT>(P.card?55:120)){readVec();drawMarks(W,H);markT=now}
   if(now-sleepT>2000){sleepUnused();sleepT=now}
   show();
 }
