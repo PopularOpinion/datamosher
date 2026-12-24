@@ -105,6 +105,7 @@ input[type=color]{width:100%;height:32px;padding:0;border:1.5px solid var(--line
   <p class="hint" id="folderMsg">Fills the picture row with random photos from a folder. Randomize deals new ones too.</p>
   <h3>Picture: gets dragged</h3>
   <div class="thumbs" id="picT"></div>
+  <div class="row"><button id="nextPh" title="Key: N">Next photo</button></div>
   <h3>Motion: does the dragging</h3>
   <div class="thumbs" id="motT"></div>
   <div class="row"><button id="mfBtn">Choose clip folder</button><button id="mfNext" disabled>Next clip</button></div>
@@ -122,7 +123,7 @@ input[type=color]{width:100%;height:32px;padding:0;border:1.5px solid var(--line
   <div class="hits">
     <button id="hKey" title="Key: K">Fresh picture</button><button id="hCut" title="Key: C">Cut motion</button><button id="hBloom" title="Key: B">Bloom hit</button>
   </div>
-  <p class="hint">Keys: K, C, B. R randomizes, F is full screen. Drag on the image to smear by hand.</p>
+  <p class="hint">Keys: K, C, B. R randomizes, N is the next photo, F is full screen. Drag on the image to smear by hand.</p>
 
   <h2>02 / Randomize</h2>
   <div class="sl"><div class="top"><span>Random amount</span><span class="val" id="amtVal">60%</span></div><input type="range" id="amt" min="5" max="100" step="5" value="60" aria-label="Random amount"></div>
@@ -239,7 +240,10 @@ input[type=color]{width:100%;height:32px;padding:0;border:1.5px solid var(--line
   <p class="hint" id="lookMsg">Pick a folder once. Every look you save goes there as a small file, colors included, and any computer that can see the folder can load it.</p>
   <h2>12 / MIDI</h2>
   <div id="mdBox"><div class="row"><button class="primary" id="mdOn">Connect MIDI</button><button id="mdMap" disabled>Map a control</button><span class="dot" id="mdDot" title="MIDI received"></span></div>
-  <p class="hint" id="mdMsg" role="status">Play the page from pads, keys and knobs. Works in Chrome.</p><ul id="mdList"></ul></div>
+  <p class="hint" id="mdMsg" role="status">Play the page from pads, keys and knobs. Works in Chrome.</p><ul id="mdList"></ul>
+  <h3>Pad setups</h3><div class="row"><input type="text" id="mdSetName" maxlength="60" placeholder="Name this pad setup" aria-label="Name for this pad setup"><button id="mdSetSave" style="flex:none">Save</button></div>
+  <div class="row"><select id="mdSetList" aria-label="Saved pad setups"><option value="">No saved setups yet</option></select><button id="mdSetLoad" style="flex:none" disabled>Load</button></div>
+  <p class="hint" id="mdSetMsg" role="status">Keeps what every pad and knob does, in your settings folder.</p></div>
 
   <h2>13 / My defaults</h2>
   <div class="row"><button class="primary" id="saveDef">Save current settings as my defaults</button></div>
@@ -719,7 +723,9 @@ async function rescan(){
   }catch(e){}scanning=false}
 addEventListener("focus",rescan);document.addEventListener("visibilitychange",()=>{if(!document.hidden)rescan()});
 function setPool(l,name){listed=nameKey(l);l=wanted(l);pool=l;deck=[];hand=null;handJob++;folderName=name}
-$("shuffle").onclick=()=>deal();
+// a new row if one is loaded; if not, the next photo of this row at once, so a pad never does nothing
+$("shuffle").onclick=()=>{if(hand)playHand();else if(items.some(i=>i.folder&&i!==pic)){rollPhoto();if(!dealing&&!reading)readHand()}else deal()};
+$("nextPh").onclick=()=>{if(pool.length)rollPhoto();else nextPhoto();if(pool.length&&!hand&&!dealing&&!reading)readHand()};
 $("clearPh").onclick=async()=>{pool=[];deck=[];hand=null;handJob++;dirH=null;listed="";recent.length=0;skip.clear();saveSkip();clearTimeout(poolT);BK.ok=BK.flip=false;FD.inside=FD.twins=0;$("subDirs").checked=false;del("handle");del("pool");
   const gone=items.filter(i=>i.folder);items=items.filter(i=>!i.folder);if(!items.some(i=>i.kind==="photo")){const ph=JSON.parse(src("photos"));for(const n of ["coffee","moon","rocket"])addItem(await load(ph[n]),"Sample: "+n,"photo")}
   if(!items.includes(pic))setPic(items.find(i=>i.kind==="photo"));BK.ok=false;for(const i of gone){gl.deleteTexture(i.t);i.el.width=i.el.height=0}
@@ -735,11 +741,16 @@ function draw(){if(!deck.length){deck=pool.slice();for(let i=deck.length-1;i>0;i
 const openPhoto=async e=>{let f=e;if(e.getFile)try{f=await e.getFile()}catch(x){return null}const c=await decode(f);return c&&[c,f.name,f]};
 const decode=f=>new Promise(r=>{const u=URL.createObjectURL(f),i=new Image(),end=x=>{URL.revokeObjectURL(u);r(x)};i.onload=()=>{let c=null;try{c=shrink(i)}catch(e){}end(c)};i.onerror=()=>end(null);i.src=u});
 // the next hand is read in the background, so Shuffle and Randomize can swap photos instantly
-let hand=null,handJob=0;
-async function readHand(){
-  const job=++handJob,got=[],seen=new Set(),want=Math.min(DEAL,pool.length);let bad=0;hand=null;
-  // unreadable files (HEIC in some browsers) are skipped and another photo is dealt
-  for(let tries=0;got.length<want&&seen.size<pool.length+bad&&bad<40&&tries<pool.length*2+DEAL;tries++){const f=draw();if(!f)break;if(seen.has(f))continue;seen.add(f);const c=await openPhoto(f);if(job!==handJob)return;if(c)got.push(c);else{bad++;pool=pool.filter(x=>x!==f)}}
+let hand=null,handJob=0,reading=0;
+async function readHand(){reading++;try{await readHand1()}finally{reading--}}
+async function readHand1(){
+  const job=++handJob,got=[],seen=new Set(),want=Math.min(DEAL,pool.length);let bad=0,late=0,tries=0;hand=null;
+  // unreadable files (HEIC in some browsers) are skipped and another photo is dealt. Three load side by side, and one that hangs,
+  // as files still in the cloud can, is left for later instead of holding up the rest
+  const LATE={},one=async()=>{while(got.length<want&&bad<40&&late<12&&tries++<pool.length*2+DEAL){const f=draw();if(!f)return;if(seen.has(f)){if(seen.size>=pool.length+bad)return;continue}seen.add(f);
+    const c=await Promise.race([openPhoto(f),new Promise(q=>setTimeout(q,7000,LATE))]);if(job!==handJob)return;if(c===LATE)late++;else if(c){if(got.length<want)got.push(c);else deck.push(f)}else{bad++;pool=pool.filter(x=>x!==f)}}};
+  await Promise.all([one(),one(),one()]);if(job!==handJob)return;
+  if(!got.length&&late){$("folderMsg").textContent="Those photos are slow to open. If the folder is in the cloud, make it available offline.";return}
   hand={got,bad};
 }
 function playHand(){
@@ -754,13 +765,13 @@ function playHand(){
 }
 async function deal(){
   if(dealing||!pool.length)return;
-  if(!hand){dealing=true;$("shuffle").disabled=$("folderBtn").disabled=true;$("folderMsg").textContent="Loading photos.";
+  if(!hand){dealing=true;$("folderBtn").disabled=true;$("folderMsg").textContent="Loading photos.";
     try{await readHand()}finally{dealing=false;$("folderBtn").disabled=false;$("shuffle").disabled=!pool.length}}
   if(hand)playHand();
 }
 // Randomize: deal the next hand, or jump to another photo in the row if rolls come faster than photos load
 function rollPhoto(){
-  if(dealing||!pool.length)return;const nw=items.filter(i=>i.folder&&!i.shownAt&&i!==pic);if(nw.length){setPic(nw[Math.floor(Math.random()*nw.length)]);return}if(hand){playHand();return}
+  if(!pool.length)return;const nw=items.filter(i=>i.folder&&!i.shownAt&&i!==pic);if(nw.length){setPic(nw[Math.floor(Math.random()*nw.length)]);return}if(hand){playHand();return}
   // the row was all shown and the next one is still loading: the one seen longest ago
   const o=items.filter(i=>i.folder&&i!==pic).sort((a,b)=>(a.shownAt||0)-(b.shownAt||0));if(o.length)setPic(o[0]);
 }
@@ -813,7 +824,7 @@ function keyframe(){wantKey=true}
 $("hKey").onclick=keyframe;
 $("hBloom").onclick=()=>{bloomGrab=true};
 $("hCut").onclick=()=>{if(!still&&mot.mf&&MF.pool.length>1){rollClip();return}const pool=items.filter(i=>i.kind!=="photo"),i=still?-1:pool.indexOf(mot);if(!pool.length){say("Add a video or use the camera to have motion to cut to.");return}setMot(pool[(i+1)%pool.length])};
-addEventListener("keydown",e=>{if(e.metaKey||e.ctrlKey||e.altKey||e.repeat||(/SELECT|TEXTAREA/.test(e.target.tagName)||e.target.type==="text"))return;if(WATCH&&e.key.toLowerCase()!=="f")return;if(e.key.toLowerCase()==="f"&&document.fullscreenEnabled){full();return}const b={k:"hKey",c:"hCut",b:"hBloom",r:"rand"}[e.key.toLowerCase()];if(e.key.toLowerCase()==="g"&&take&&!rec){grab();return}if(b)$(b).click()});
+addEventListener("keydown",e=>{if(e.metaKey||e.ctrlKey||e.altKey||e.repeat||(/SELECT|TEXTAREA/.test(e.target.tagName)||e.target.type==="text"))return;if(WATCH&&e.key.toLowerCase()!=="f")return;if(e.key.toLowerCase()==="f"&&document.fullscreenEnabled){full();return}const b={n:"nextPh",k:"hKey",c:"hCut",b:"hBloom",r:"rand"}[e.key.toLowerCase()];if(e.key.toLowerCase()==="g"&&take&&!rec){grab();return}if(b)$(b).click()});
 
 /* ---------- drag to smear ---------- */
 const br={on:false,x:0,y:0,dx:0,dy:0};
@@ -1385,12 +1396,12 @@ function loadControls(){mine=readLS(LSD);$("clearDef").disabled=!mine;if(mine)$(
   if(mine&&mine.P.y0===undefined){mine.P=cleanP(mine.P);if(mine.P.y1===DEF.y1)mine.P.y1=P.y1}}
 /* looks: named settings kept as small files in one folder */
 const LK={dir:null,ok:false,sure:""},lkSay=t=>{$("lookMsg").textContent=t},lkCan=!!window.showDirectoryPicker;
-const lkName=()=>$("lookName").value.replace(/[\\/:*?"<>|\x00-\x1f]/g," ").replace(/\s+/g," ").replace(/^[. ]+|[. ]+$/g,"").slice(0,60);
+const lkName=(id="lookName")=>$(id).value.replace(/[\\/:*?"<>|\x00-\x1f]/g," ").replace(/\s+/g," ").replace(/^[. ]+|[. ]+$/g,"").slice(0,60);
 function lkUI(names){$("lookDir").textContent=!lkCan?"Load a settings file":!LK.dir?"Choose settings folder":LK.ok?"Change settings folder":"Reconnect "+LK.dir.name;if(!names)return;
   const l=$("lookList"),was=l.value;l.textContent="";for(const n of names.length?names:[""]){const o=document.createElement("option");o.value=n;o.textContent=n||(LK.ok?"No saved settings yet":"Reconnect to see them");l.appendChild(o)}
   if(names.includes(was))l.value=was;$("lookLoad").disabled=!names.length}
 async function lkScan(ask){if(!LK.dir)return false;try{let p=LK.dir.queryPermission?await LK.dir.queryPermission({mode:"readwrite"}):"granted";if(p!=="granted"&&ask)p=await LK.dir.requestPermission({mode:"readwrite"});LK.ok=p==="granted";
-    if(!LK.ok){lkUI([]);return false}const n=[];for await(const [k,h] of LK.dir.entries())if(h.kind==="file"&&/\.json$/i.test(k)&&k[0]!==".")n.push(k.slice(0,-5));n.sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));lkUI(n);return true}
+    if(!LK.ok){lkUI([]);return false}const n=[],md=[];for await(const [k,h] of LK.dir.entries())if(h.kind==="file"&&/\.midi\.json$/i.test(k)&&k[0]!==".")md.push(k.slice(0,-10));else if(h.kind==="file"&&/\.json$/i.test(k)&&k[0]!==".")n.push(k.slice(0,-5));n.sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));lkUI(n);md.sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));mdSets(md);return true}
   catch(e){LK.ok=false;lkUI([]);lkSay("That folder can't be reached. It may have been moved. Choose it again.");LK.dir=null;lkUI();return false}}
 async function lkPick(){let h;try{h=await window.showDirectoryPicker({id:"looks",mode:"readwrite",startIn:"documents"})}catch(e){if(e.name!=="AbortError")lkSay("The browser wouldn't open that folder. Try making a new one inside Documents.");return false}
   LK.dir=h;put("looks",h);const ok=await lkScan(true);if(ok)lkSay("Looks are kept in "+h.name+".");return ok}
@@ -1512,7 +1523,9 @@ function mdList(){const l=$("mdList");l.textContent="";for(const k of Object.key
 // plenty of knobs don't send the whole 0 to 127, so what one really sends from end to end gets stretched over the fader
 function mdFitEnd(){const f=MD.fitting;if(!f)return"";MD.fitting=null;let t;const n=v=>Math.round(v*127);if(f.hi-f.lo<.3)t="That was too short a turn to go by, so nothing changed.";
   else{if(f.lo<.02&&f.hi>.98)delete MD.fit[f.k];else MD.fit[f.k]=[f.lo,f.hi];t=mdName(f.k)+" sends "+n(f.lo)+" to "+n(f.hi)+", and now covers the whole fader."}mdSave();mdList();return t}
-function mdMode(on){const ft=mdFitEnd();MD.on=on;document.body.classList.toggle("mapping",on);$("mdBox").classList.toggle("map",on);$("mdMap").textContent=on?"Done mapping":"Map a control";if(MD.arm)mdArm(null);if(on)mdSay("Click any button, box, fader or photo on this panel.");return ft}
+function mdMode(on){const ft=mdFitEnd();MD.on=on;
+  if(on)for(const e of $("panel").querySelectorAll("button:disabled,input:disabled")){if(!$("mdBox").contains(e)){e.disabled=false;e.dataset.rest="1"}}
+  else{for(const e of $("panel").querySelectorAll("[data-rest]")){delete e.dataset.rest;e.disabled=true}$("shuffle").disabled=!pool.length;$("clearPh").disabled=!pool.length&&!items.some(i=>i.folder);$("rm").disabled=items.length<2;undoLabel()}document.body.classList.toggle("mapping",on);$("mdBox").classList.toggle("map",on);$("mdMap").textContent=on?"Done mapping":"Map a control";if(MD.arm)mdArm(null);if(on)mdSay("Click any button, box, fader or photo on this panel.");return ft}
 function mdArm(t){const o=MD.arm&&mdEl(MD.arm);if(o)o.classList.remove("armed");MD.arm=t;const e=t&&mdEl(t);if(e)e.classList.add("armed")}
 const mdPorts=()=>MD.acc?[...MD.acc.inputs.values()].filter(i=>i.state!=="disconnected"):[];
 function mdBind(){const p=mdPorts();for(const i of p)i.onmidimessage=mdIn;$("mdMap").disabled=!p.length;$("mdOn").textContent=p.length?"Connected":"Look again";
@@ -1522,27 +1535,41 @@ let mdT=0;function mdIn(e){const d=e.data;if(!d||d[0]>=0xf0||d[0]<0x80)return;co
   if(st===0x90&&d[2]>0){k="n"+ch+"-"+d[1];v=d[2]/127}else if(st===0xb0){k="c"+ch+"-"+d[1];v=d[2]/127}else if(st===0xc0){k="z"+ch+"-"+d[1];v=1}else if(st===0xe0){k="p"+ch+"-0";v=(d[1]+d[2]*128)/16383}else return;
   $("mdDot").classList.add("hit");clearTimeout(mdT);mdT=setTimeout(()=>$("mdDot").classList.remove("hit"),110);
   if(MD.arm){if(k[0]==="c"&&d[2]===0&&!MD.was[k]){return}const t=MD.arm,had=MD.map[k];MD.map[k]=t;MD.was[k]=v;const kn=/^[cp]/.test(k)&&(mdEl(t)||{}).type==="range";delete MD.fit[k];mdSave();mdArm(null);if(kn)MD.fitting={k,lo:v,hi:v};mdList();mdSay(mdName(k)+" now plays "+mdLabel(t)+(had&&had!==t?", instead of "+mdLabel(had):"")+(kn?". Turn it all the way left, then all the way right. Then click":". Click")+" another control, or press Done mapping.");return}
-  if(MD.fitting&&MD.fitting.k===k){const f=MD.fitting;f.lo=Math.min(f.lo,v);f.hi=Math.max(f.hi,v);MD.was[k]=v;if(MD.map[k]){MD.due.set(MD.map[k],f.hi-f.lo>=.3?(v-f.lo)/(f.hi-f.lo):v);if(MD.due.size===1)requestAnimationFrame(mdFlush)}return}
-  if(MD.on){mdSay("Heard "+mdName(k)+". Click a control on the panel first.");return}
+  // some boxes send their knobs on the channel of whichever track is selected, so an unmapped knob falls back to the same knob on another channel
+  if(!MD.map[k]&&/^[cp]/.test(k)){const n=k[0]+"\\d+"+k.slice(k.indexOf("-")),same=Object.keys(MD.map).filter(q=>new RegExp("^"+n+"$").test(q));if(same.length)k=same.includes(MD.last)?MD.last:same[0]}else if(/^[cp]/.test(k))MD.last=k;
+  if(MD.fitting&&MD.fitting.k===k){const f=MD.fitting;f.lo=Math.min(f.lo,v);f.hi=Math.max(f.hi,v);MD.was[k]=v;if(MD.map[k]){mdDue(MD.map[k],f.hi-f.lo>=.3?(v-f.lo)/(f.hi-f.lo):v)}return}
+  if(MD.on&&!MD.map[k]){mdSay("Heard "+mdName(k)+". Click a control on the panel first.");return}
   const t=MD.map[k];if(!t){MD.was[k]=v;if(MD.heard!==k){MD.heard=k;mdSay("Heard "+mdName(k)+". It isn't mapped to anything yet.")}return}mdPlay(k,t,v)}
 function mdPlay(k,t,v){const e=mdEl(t),was=MD.was[k]||0;MD.was[k]=v;if(!e)return;const knob=k[0]==="c"||k[0]==="p",down=!knob||(v>=.5&&was<.5);
-  if(e.type==="range"){const f=MD.fit[k];if(f){if(v<f[0]||v>f[1]){f[0]=Math.min(f[0],v);f[1]=Math.max(f[1],v);mdSave()}v=(v-f[0])/(f[1]-f[0])}MD.due.set(t,v);if(MD.due.size===1)requestAnimationFrame(mdFlush);return}
+  if(e.type==="range"){const f=MD.fit[k];if(f){if(v<f[0]||v>f[1]){f[0]=Math.min(f[0],v);f[1]=Math.max(f[1],v);mdSave()}v=(v-f[0])/(f[1]-f[0])}mdDue(t,v);return}
   if(!down&&!(e.type==="checkbox"&&knob&&v<.5&&was>=.5))return;
-  if(e.disabled)return;if(e.type==="checkbox"){const to=knob?v>=.5:!e.checked;if(e.checked!==to)e.click()}
+  if(e.disabled||e.dataset.rest){mdSay(mdLabel(t)+" has nothing to do right now.");return}if(e.type==="checkbox"){const to=knob?v>=.5:!e.checked;if(e.checked!==to)e.click()}
   else if(e.tagName==="SELECT"){e.selectedIndex=(e.selectedIndex+1)%e.options.length;e.dispatchEvent(new Event("input",{bubbles:true}));e.dispatchEvent(new Event("change",{bubbles:true}))}
   else e.click();const f=mdEl(t);if(f){f.classList.add("mdHit");setTimeout(()=>f.classList.remove("mdHit"),120)}}
 // a knob covers the whole fader, or only your own limits when you have set some
-let mdC=0;function mdFlush(){for(const [t,v] of MD.due){const e=$(t);if(!e)continue;const l=t.startsWith("p_")&&P.lim[t.slice(2)],a=l?l[0]:+e.min,b=l?l[1]:+e.max;e.value=a+(b-a)*v;e.dispatchEvent(new Event("input",{bubbles:true}));clearTimeout(mdC);mdC=setTimeout(()=>e.dispatchEvent(new Event("change",{bubbles:true})),350)}MD.due.clear()}
+let mdC=0,mdQ=false;function mdDue(t,v){MD.due.set(t,v);if(!mdQ){mdQ=true;requestAnimationFrame(mdFlush)}}
+function mdFlush(){const due=[...MD.due];MD.due.clear();mdQ=false;for(const [t,v] of due){const e=$(t);if(!e)continue;const l=t.startsWith("p_")&&P.lim[t.slice(2)],a=l?l[0]:+e.min,b=l?l[1]:+e.max;e.value=a+(b-a)*v;e.dispatchEvent(new Event("input",{bubbles:true}));clearTimeout(mdC);mdC=setTimeout(()=>e.dispatchEvent(new Event("change",{bubbles:true})),350)}}
 $("mdOn").onclick=mdConnect;$("mdMap").onclick=()=>{const was=MD.on,t=mdMode(!MD.on);if(was){mdBind();if(t)mdSay(t)}};
 function mdTarget(n){if(!n.closest||$("mdBox").contains(n))return null;const ph=n.closest("#picT button");if(ph)return"photo:"+[...$("picT").querySelectorAll("button")].indexOf(ph);let e=n.closest("button,input,select");if(!e){const l=n.closest("label"),w=n.closest(".sl");e=l?l.control||l.querySelector("input,select"):w&&w.querySelector("input[type=range]")}
   if(!e||e.classList.contains("lim"))return null;if(!e.id&&e.dataset.y!==undefined)e.id="yUse"+e.dataset.y;return e.id||null}
-for(const n of ["pointerdown","mousedown","click"])$("panel").addEventListener(n,e=>{if(!MD.on||$("mdBox").contains(e.target))return;e.preventDefault();e.stopPropagation();if(n!=="click")return;const t=mdTarget(e.target),el=t&&mdEl(t);if(!el)return;
+for(const n of ["pointerdown","mousedown","click"])$("panel").addEventListener(n,e=>{if(!MD.on||!e.isTrusted||$("mdBox").contains(e.target))return;e.preventDefault();e.stopPropagation();if(n!=="click")return;const t=mdTarget(e.target),el=t&&mdEl(t);if(!el)return;
   if(/^(text|color|number|file)$/.test(el.type)||NOPAD.has(t)){mdArm(null);mdSay((mdLabel(t)||"That one")+" only works with the mouse. Pick another.");return}mdFitEnd();mdArm(t);mdSay(mdLabel(t)+": now "+(el.type==="range"?"turn a knob.":"hit a pad."))},true);
 addEventListener("keydown",e=>{if(MD.on&&e.key==="Escape"){e.stopPropagation();mdMode(false);mdBind()}},true);
 for(const b of $("yRow").querySelectorAll("button"))b.id="yUse"+b.dataset.y;
 mdList();if(!navigator.requestMIDIAccess)$("mdOn").disabled=true;
 // connect by itself next time, once the browser has been told yes
 if(!WATCH&&navigator.permissions&&navigator.requestMIDIAccess)navigator.permissions.query({name:"midi"}).then(q=>{if(q.state==="granted"&&Object.keys(MD.map).length)mdConnect()}).catch(()=>{});
+
+const mdSetSay=t=>{$("mdSetMsg").textContent=t};let mdSure="";
+function mdSets(n){const l=$("mdSetList"),was=l.value;l.textContent="";for(const x of n.length?n:[""]){const o=document.createElement("option");o.value=x;o.textContent=x||"No saved setups yet";l.appendChild(o)}if(n.includes(was))l.value=was;$("mdSetLoad").disabled=!n.length}
+$("mdSetName").addEventListener("input",()=>{mdSure=""});$("mdSetName").addEventListener("keydown",e=>{if(e.key==="Enter")$("mdSetSave").click()});
+$("mdSetSave").onclick=async()=>{const n=lkName("mdSetName").replace(/\.midi$/i,"");if(!n){mdSetSay("Type a name first.");$("mdSetName").focus();return}if(!Object.keys(MD.map).length){mdSetSay("Nothing is mapped yet.");return}
+  const body=JSON.stringify({app:"datamosher",midi:{map:MD.map,fit:MD.fit}},null,1);if(!lkCan){mdSetSay("Saving pad setups needs Chrome on a computer.");return}
+  if(!LK.dir){if(!await lkPick()){mdSetSay("It needs a settings folder to save into.");return}}else if(!await lkScan(true)){mdSetSay("The settings folder isn't connected. Press Save again and allow it.");return}
+  if([...$("mdSetList").options].some(o=>o.value.toLowerCase()===n.toLowerCase())&&mdSure!==n){mdSure=n;mdSetSay("There's already a setup called "+n+". Press Save again to replace it.");return}
+  mdSure="";try{const w=await(await LK.dir.getFileHandle(n+".midi.json",{create:true})).createWritable();await w.write(body);await w.close();await lkScan();$("mdSetList").value=n;mdSetSay("Saved "+n+" in "+LK.dir.name+".")}catch(e){mdSetSay("Couldn't write to "+LK.dir.name+".")}};
+$("mdSetLoad").onclick=async()=>{const n=$("mdSetList").value;if(!n||!LK.dir)return;try{const f=await(await LK.dir.getFileHandle(n+".midi.json")).getFile();if(f.size>1e5)throw 0;const q=JSON.parse(await f.text()).midi,m={},t={};for(const k in q.map)if(/^[nczp]\d+-\d+$/.test(k)&&typeof q.map[k]==="string"&&/^(photo:\d|[\w-]+)$/.test(q.map[k]))m[k]=q.map[k];for(const k in q.fit||{}){const v=q.fit[k];if(m[k]&&Array.isArray(v)&&v[0]>=0&&v[1]<=1&&v[1]-v[0]>.05)t[k]=[+v[0],+v[1]]}
+    if(!Object.keys(m).length)throw 0;MD.fitting=null;MD.map=m;MD.fit=t;MD.was={};mdSave();mdList();$("mdSetName").value=n;mdSetSay("Loaded "+n+": "+Object.keys(m).length+" pads and knobs.")}catch(e){mdSetSay("Couldn't read "+n+".")}};
 
 /* ---------- the viewer page ---------- */
 const shSay=t=>{$("shMsg").textContent=t},SHK="datamosher.show";
