@@ -44,7 +44,8 @@ input[type=range]::-moz-range-track{height:3px;background:var(--mute)}
 input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:9px;height:20px;background:var(--ink);margin-top:-8.5px}
 input[type=range]::-moz-range-thumb{width:9px;height:20px;border:0;border-radius:0;background:var(--ink)}
 input[type=color]{width:100%;height:32px;padding:0;border:1.5px solid var(--line);background:none;cursor:pointer}
-.cols{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+.cols{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.cols button{width:100%;min-height:30px;padding:4px 0;margin-top:4px}
 .cols label{display:block;color:var(--mute)}
 .chk{display:flex;gap:8px;align-items:center;margin:10px 0;cursor:pointer;min-height:24px}
 .chk input{accent-color:var(--red);width:17px;height:17px;margin:0;flex:none}
@@ -151,12 +152,16 @@ input[type=color]{width:100%;height:32px;padding:0;border:1.5px solid var(--line
   <div class="row"><label for="tone">Photo</label><select id="tone">
     <option value="1">Black and white</option>
     <option value="2">Black on red</option>
-    <option value="3">Black on yellow</option>
+    <option value="3">Black on the changing color</option>
     <option value="0">Original color</option>
     <option value="4">Vintage</option>
   </select></div>
   <div id="gPrint"></div>
-  <div class="cols"><label>Red<input type="color" id="cRed"></label><label>Yellow<input type="color" id="cYel"></label><label>Black<input type="color" id="cBlk"></label><label>White<input type="color" id="cWht"></label><label>Card<input type="color" id="cCard"></label></div>
+  <div class="cols"><label>Red<input type="color" id="cRed"></label><label>Black<input type="color" id="cBlk"></label><label>White<input type="color" id="cWht"></label><label>Card<input type="color" id="cCard"></label></div>
+  <h3>Changing color</h3>
+  <div class="cols" id="yRow"><div><input type="color" id="y0" aria-label="Changing color 1"><button type="button" data-y="0" aria-label="Use changing color 1">Use</button></div><div><input type="color" id="y1" aria-label="Changing color 2"><button type="button" data-y="1" aria-label="Use changing color 2">Use</button></div><div><input type="color" id="y2" aria-label="Changing color 3"><button type="button" data-y="2" aria-label="Use changing color 3">Use</button></div><div><input type="color" id="y3" aria-label="Changing color 4"><button type="button" data-y="3" aria-label="Use changing color 4">Use</button></div></div>
+  <label class="chk"><input type="checkbox" id="randCol" checked><span>Randomize picks a different one</span></label>
+  <p class="hint">Click a color to edit it. Use puts it in the picture now.</p>
 
   <h2>07 / Audio trigger</h2>
   <label class="btn" for="audFile" style="display:block" tabindex="0">Add audio loop</label>
@@ -332,7 +337,7 @@ view.addEventListener("webglcontextlost",e=>{e.preventDefault();fatal("The graph
 const DEF={type:"bleed",follow:85,hold:22,tail:41,blockP:4,speed:30,chaos:22,ghost:16,heal:0.5,auto:7,
   swirl:-3,push:3,pang:180,burst:0,drip:0,
   cx:67,cy:58,vsize:37,pull:47,flats:1,clean:1,tilt:50,ink:40,seed:11,card:1,cardS:60,rulers:0,vlines:0,mouth:1,mFrom:"both",mWhen:"voice",mFade:0.75,hat:45,rev:3,mShape:38,mEvery:2,mSize:200,mX:9,mY:4,
-  tone:"0",con:170,bri:-2,grain:38,gBg:0,cRed:"#ff1408",cYel:"#f7c600",cBlk:"#101213",cWht:"#ffecd4",cCard:"#ffeab8",aspect:"16:9",size:"1280"};
+  tone:"0",con:170,bri:-2,grain:38,gBg:0,cRed:"#ff1408",cYel:"#f7c600",y0:"#f7c600",y1:"#7a2233",y2:"#ff2e93",y3:"#8fe3c4",yi:0,cBlk:"#101213",cWht:"#ffecd4",cCard:"#ffeab8",aspect:"16:9",size:"1280"};
 let P=Object.assign({},DEF),mine=null;
 const VKEYS=["follow","hold","tail","chaos","ghost","heal","swirl","push","pang","burst","drip"];
 const V0={follow:0,hold:0,tail:0,chaos:0,ghost:0,heal:0.2,swirl:0,push:0,pang:15,burst:0,drip:0};
@@ -348,11 +353,11 @@ const TYPES={
 const G={
  gVec:[["follow","Clip motion",0,500,5,"%",[40,320]],["hold","Repeat each motion",0,120,1," fr",[0,70]],["tail","Motion lingers",0,98,1,"%",[0,95]],["blockP","Block size",1,7,1," px",[3,5]],["speed","Mosh speed",4,60,1," /s"],["chaos","Vector chaos",0,100,1,"%",[0,45]],["ghost","Ghost of motion clip",0,100,1,"%",[0,40]],["heal","Blocks healing",0,20,0.1,"%",[0.1,2.5]],["auto","Fresh picture every",0,30,1," s"]],
  gForce:[["swirl","Swirl",-16,16,1,"%",[-16,16]],["push","Push",0,100,1,"%",[10,60]],["pang","Push angle",0,360,15,"°",[0,360]],["burst","Burst / implode",-100,100,1,"%",[-40,0]],["drip","Drip",0,100,1,"%",[20,80]]],
- gCol:[["flats","Flat red and yellow planes",0,4,1,"",[0,4]],["clean","Clean photo panels",0,4,1,"",[0,3]],["tilt","Chance of 15° tilt",0,100,5,"%"],["ink","Color where it moves",0,100,1,"%",[0,60]],["vsize","Black void size",0,100,1,"%",[0,60]],["pull","Void pull",-100,100,1,"%",[0,70]],["cx","Center X",0,100,1,"%",[20,80]],["cy","Center Y",0,100,1,"%",[20,80]],["cardS","Library card size",10,150,5,"%"]],
+ gCol:[["flats","Flat color planes",0,4,1,"",[0,4]],["clean","Clean photo panels",0,4,1,"",[0,3]],["tilt","Chance of 15° tilt",0,100,5,"%"],["ink","Color where it moves",0,100,1,"%",[0,60]],["vsize","Black void size",0,100,1,"%",[0,60]],["pull","Void pull",-100,100,1,"%",[0,70]],["cx","Center X",0,100,1,"%",[20,80]],["cy","Center Y",0,100,1,"%",[20,80]],["cardS","Library card size",10,150,5,"%"]],
  gMouth:[["mFade","Fade out after voice",0,5,0.05," s"],["mEvery","New random shape every",0,10,0.5," s"],["hat","Chance of showing the hat",0,100,5,"%"],["mShape","Cutout shape",1,60,1,""],["mSize","Cutout size",100,300,1,"%",[110,220]],["mX","Shift X",-50,50,1,"%",[-30,30]],["mY","Shift Y",-50,50,1,"%",[-30,30]]],
  gPrint:[["con","Contrast",40,300,5,"%",[100,200]],["bri","Brightness",-50,50,1,"%",[-10,15]],["gBg","Background grain",0,100,1,"%"],["grain","Mouth grain",0,100,1,"%",[20,60]]]
 };
-const LAYK={flats:1,clean:1,tilt:1,vsize:1,cx:1,cy:1,seed:1},SEL=["tone","mFrom","mWhen","cRed","cYel","cBlk","cWht","cCard","aspect","size"];
+const LAYK={flats:1,clean:1,tilt:1,vsize:1,cx:1,cy:1,seed:1},SEL=["tone","mFrom","mWhen","cRed","y0","y1","y2","y3","cBlk","cWht","cCard","aspect","size"];
 const inputs={};
 for(const g in G)for(const d of G[g]){
   const k=d[0],w=document.createElement("div");w.className="sl";
@@ -367,8 +372,11 @@ for(const g in G)for(const d of G[g]){
 for(const k of SEL)$(k).addEventListener("input",()=>{
   if((k==="aspect"||k==="size")&&rec){$(k).value=P[k];recSay("Stop recording before changing the frame.");return}
   P[k]=$(k).value;if(k==="aspect"||k==="size")resize()});
+// four colors share one ink: P.cYel is whichever of y0 to y3 is in use
+function useY(i){P.yi=i;P.cYel=P["y"+i];for(const b of $("yRow").querySelectorAll("button")){const on=+b.dataset.y===i;b.classList.toggle("on",on);b.textContent=on?"On":"Use";b.setAttribute("aria-pressed",on)}}
+for(let i=0;i<4;i++){$("y"+i).addEventListener("input",()=>useY(i));$("yRow").querySelectorAll("button")[i].onclick=()=>{push();useY(i)}}
 for(const k of ["card","rulers","vlines"])$(k).addEventListener("change",()=>{P[k]=$(k).checked?1:0;markT=0});
-function syncUI(){for(const k in inputs){inputs[k].inp.value=P[k];inputs[k].show()}for(const k of SEL)$(k).value=P[k];$("card").checked=!!P.card;$("rulers").checked=!!P.rulers;$("vlines").checked=!!P.vlines;$("mouthOn").checked=!!P.mouth;markType()}
+function syncUI(){for(const k in inputs){inputs[k].inp.value=P[k];inputs[k].show()}for(const k of SEL)$(k).value=P[k];useY(P.yi);$("card").checked=!!P.card;$("rulers").checked=!!P.rulers;$("vlines").checked=!!P.vlines;$("mouthOn").checked=!!P.mouth;markType()}
 for(const k in TYPES){const b=document.createElement("button");b.textContent=TYPES[k][0];b.dataset.k=k;
   b.addEventListener("click",()=>{push();Object.assign(P,V0,TYPES[k][2]);P.type=k;bloomLeft=0;syncUI();keyframe()});$("types").appendChild(b)}
 function markType(){const t=TYPES[P.type],full=Object.assign({},V0,t[2]),same=VKEYS.every(k=>P[k]===(k in inputs?clamp(full[k],+inputs[k].inp.min,+inputs[k].inp.max):full[k]));
@@ -405,6 +413,7 @@ $("rand").onclick=()=>{
     let t=r[0]+Math.random()*(r[1]-r[0]);if(k in force&&Math.random()>force[k])t=0;
     let v=P[k]+(t-P[k])*amt;v=clamp(Math.round(v/d[4])*d[4],d[2],d[3]);P[k]=+v.toFixed(2)}
   if(lay)P.seed=1+Math.floor(Math.random()*1e6);
+  if($("randCol").checked)P.yi=(P.yi+1+Math.floor(Math.random()*3))%4;
   newMouth();syncUI();sizeGrid();layout2();rollPhoto();if(!still&&mot.mf)rollClip();keyframe();
 };
 
@@ -1111,7 +1120,7 @@ $("rec").onclick=()=>{
 };
 
 /* ---------- remembering the last session, in this browser only ---------- */
-const LS="datamosher.v1",UI=["punch","vsens","amt","randType","randLay","kickDo","everyN","sens","vol","autoBg","autoDo","autoN","bpm","vidSound","camMic","recAudio","recFps","expK"];
+const LS="datamosher.v1",UI=["punch","vsens","amt","randType","randLay","randCol","kickDo","everyN","sens","vol","autoBg","autoDo","autoN","bpm","vidSound","camMic","recAudio","recFps","expK"];
 let dbP=null,forgetting=false,saveT=0,saveWait=0,saving=false,sid=Date.now(),lastLS="";
 const db=()=>dbP||(dbP=new Promise((ok,no)=>{const q=indexedDB.open("datamosher",1);q.onupgradeneeded=()=>q.result.createObjectStore("kv");q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error)}));
 async function kv(mode,fn){const d=await db();return new Promise((ok,no)=>{const t=d.transaction("kv",mode),q=fn(t.objectStore("kv"));t.oncomplete=()=>ok(q&&q.result);t.onerror=t.onabort=()=>no(t.error)})}
@@ -1123,12 +1132,17 @@ function cleanP(p){const o=Object.assign({},DEF);
   // sessions saved before the fade was halved still hold the old default
   if(p&&!(p.rev>=2)&&p.mFade===1.5)p=Object.assign({},p,{mFade:DEF.mFade});if(p)for(const k in DEF)if(typeof p[k]===typeof DEF[k])o[k]=p[k];
   for(const g in G)for(const x of G[g])o[x[0]]=clamp(o[x[0]],x[2],x[3]);
+  // before there were four, the one color could be edited: keep that exact shade in the second slot, and in use
+  if(p&&p.y0===undefined&&/^#[0-9a-f]{6}$/i.test(p.cYel)&&p.cYel.toLowerCase()!==DEF.y0){o.y1=p.cYel;o.yi=1}
+  for(const k of ["y0","y1","y2","y3"])if(!/^#[0-9a-f]{6}$/i.test(o[k]))o[k]=DEF[k];
+  if(![0,1,2,3].includes(o.yi))o.yi=0;o.cYel=o["y"+o.yi];
   o.rev=DEF.rev;if(!TYPES[o.type])o.type=DEF.type;
   for(const k of SEL)if($(k).tagName==="SELECT"&&![...$(k).options].some(q=>q.value===o[k]))o[k]=DEF[k];
   return o}
 function setUI(u){for(const i of UI){const e=$(i),v=(u||{})[i];if(v===undefined)continue;if(e.type==="checkbox"){if(e.checked!==!!v){e.checked=!!v;e.dispatchEvent(new Event("change"))}}else{e.value=v;if(e.type==="range")e.dispatchEvent(new Event("input"))}}}
 const readLS=k=>{try{const d=JSON.parse(localStorage.getItem(k));return d&&d.P?d:null}catch(e){return null}};
-function loadControls(){mine=readLS(LSD);$("clearDef").disabled=!mine;if(mine)$("defMsg").textContent="Reset all goes back to your saved defaults.";const d=readLS(LS)||mine;if(!d)return;P=cleanP(d.P);setUI(d.u)}
+function loadControls(){mine=readLS(LSD);$("clearDef").disabled=!mine;if(mine)$("defMsg").textContent="Reset all goes back to your saved defaults.";const d=readLS(LS)||mine;if(!d)return;P=cleanP(d.P);setUI(d.u);
+  if(mine&&mine.P.y0===undefined){mine.P=cleanP(mine.P);if(mine.P.y1===DEF.y1)mine.P.y1=P.y1}}
 $("saveDef").onclick=()=>{const d={P:Object.assign({},P),u:getUI()};try{localStorage.setItem(LSD,JSON.stringify(d))}catch(e){$("defMsg").textContent="This browser wouldn't save them.";return}mine=d;$("clearDef").disabled=false;$("defMsg").textContent="Saved. Reset all and double-clicking a slider now go back to these."};
 $("clearDef").onclick=()=>{try{localStorage.removeItem(LSD)}catch(e){}mine=null;$("clearDef").disabled=true;$("defMsg").textContent="Your defaults are cleared. Press Reset all to go back to the original ones."};
 $("copySet").onclick=()=>navigator.clipboard.writeText(JSON.stringify({P,u:getUI()})).then(()=>{$("defMsg").textContent="Settings copied. Paste them into the chat with Claude to make them the site's defaults."},()=>{$("defMsg").textContent="The browser blocked copying."});
