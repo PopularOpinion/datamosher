@@ -152,6 +152,7 @@ input[type=color]{width:100%;height:32px;padding:0;border:1.5px solid var(--line
   <label class="chk"><input type="checkbox" id="voidOn" checked> Black void</label>
   <label class="chk"><input type="checkbox" id="card" checked> Library card with live vector readings, on some rolls</label>
   <label class="chk"><input type="checkbox" id="rulers"> Ruler ticks and vertical data strip</label>
+  <div class="row"><button id="rulNext" title="Made for a hi-hat: each press or pad hit lights the next number along the top ruler">Flash next ruler number</button></div>
   <label class="chk"><input type="checkbox" id="vlines"> Pencil scratches</label>
   <label class="chk"><input type="checkbox" id="trace" checked> Tracing: a hand draws short lines along edges in the photo</label>
 
@@ -427,7 +428,7 @@ const TYPES={
 const G={
  gVec:[["follow","Clip motion",0,500,5,"%",[40,320]],["hold","Repeat each motion",0,120,1," fr",[0,70]],["tail","Motion lingers",0,98,1,"%",[0,95]],["blockP","Block size",1,7,1," px",[3,5]],["speed","Mosh speed",4,60,1," /s"],["chaos","Vector chaos",0,100,1,"%",[0,16]],["ghost","Ghost of motion clip",0,100,1,"%",[0,40]],["heal","Blocks healing",0,20,0.1,"%",[0.1,2.5]],["auto","Fresh picture every",0,30,1," s"]],
  gForce:[["swirl","Swirl",-16,16,1,"%",[-16,16]],["push","Push",0,100,1,"%",[10,60]],["pang","Push angle",0,360,15,"°",[0,360]],["burst","Burst / implode",-100,100,1,"%",[-40,0]],["drip","Drip",0,100,1,"%",[20,80]]],
- gCol:[["flats","Flat color planes",0,4,1,"",[0,4]],["clean","Clean photo panels",0,4,1,"",[0,3]],["tilt","Chance of 15° tilt",0,100,5,"%"],["ink","Color where it moves",0,100,1,"%",[0,60]],["vsize","Black void size",35,100,1,"%",[35,100]],["overP","A shape partly over the void",0,100,5,"%"],["slab","Void slab thickness",0,45,1,"%"],["dragP","Void slides to its new spot",0,100,5,"%"],["pull","Void pull",-12,20,1,"%",[-12,20]],["scrN","Most pencil scratches at once",0,12,1,""],["cardP","Library card shows up",0,100,5,"%"],["cardS","Library card size",10,150,5,"%"]],
+ gCol:[["flats","Flat color planes",0,4,1,"",[0,4]],["clean","Clean photo panels",0,4,1,"",[0,3]],["tilt","Chance of 15° tilt, photo panels",0,100,5,"%"],["ink","Color where it moves",0,100,1,"%",[0,60]],["vsize","Black void size",35,100,1,"%",[35,100]],["overP","A shape partly over the void",0,100,5,"%"],["slab","Void slab thickness",0,45,1,"%"],["dragP","Void slides to its new spot",0,100,5,"%"],["pull","Void pull",-12,20,1,"%",[-12,20]],["scrN","Most pencil scratches at once",0,12,1,""],["cardP","Library card shows up",0,100,5,"%"],["cardS","Library card size",10,150,5,"%"]],
  gMouth:[["mFade","Fade out after voice",0,5,0.05," s"],["mEvery","New random shape every",0,10,0.5," s"],["hat","Chance of showing the hat",0,100,5,"%"],["mShape","Cutout shape",1,60,1,""],["mSize","Cutout size",100,300,1,"%",[110,220]],["mX","Shift X",-50,50,1,"%",[-30,30]],["mY","Shift Y",-50,50,1,"%",[-30,30]]],
  gInk:[["yP","Changing color shows up",0,100,5,"%"],["yHold","Stay on one color for",0,60,0.5," s"]],
  gPrint:[["zoom","Photo zoom",60,260,1,"%"],["tight","Chance of a tight crop",0,100,5,"%"],["con","Contrast",40,300,5,"%",[100,200]],["bri","Brightness",-50,50,1,"%",[-10,15]],["gBg","Background grain",0,100,1,"%"],["grain","Mouth grain",0,100,1,"%",[20,60]]]
@@ -515,8 +516,8 @@ function rng(a){a>>>=0;return()=>{a=(a+0x6D2B79F5)>>>0;let t=a;t=Math.imul(t^(t>
 function layout2(){
   const T=15*Math.PI/180;panels=[];
   const ang=r=>{const a=r(),b=r();return a*100<P.tilt?(b<.5?T:-T):0};
-  for(let i=0;i<P.flats;i++){const r=rng(P.seed*31+i*977+5),wide=r()<.5,side=r(),along=r(),a=ang(r);
-    // planes lean on a picture edge like stage flats
+  for(let i=0;i<P.flats;i++){const r=rng(P.seed*31+i*977+5),wide=r()<.5,side=r(),along=r(),a=(r()*10-5)*Math.PI/180;r();
+    // planes lean on a picture edge like stage flats, never more than 5° off upright or level
     const w=wide?.55+r()*.75:.1+r()*.3,h=wide?.07+r()*.24:.5+r()*.7;
     const x=wide?(side<.5?.1:.9):along,y=wide?along:(side<.5?.12:.88);
     if(i%2===0||P.yOn)panels.push({r:[x,y,w,h],a:[a,i%2===0?3:4,0,0]})}
@@ -1052,7 +1053,7 @@ function ground(X,Y){const a=X*W,b=Y*H;let c=false;for(let i=0,j=voidPts.length-
 const pencil=(x,y)=>(ground(x,y)>.52)!==(Math.random()<.12)?"#0f0":"#f0f";
 // pencil: a few marks at a time, each with its own size, angle, kind and lifetime. They land anywhere and carry
 // the live vector length of the nearest spot. Drawn in a key color that the last shader turns to graphite on light ground and white pencil on dark
-const RU={key:"",dark:false},SCR=[],TN=document.createElement("canvas");
+const RU={key:"",dark:false,i:-1,n:6,t:-1e9,ms:150,off:0},SCR=[],TN=document.createElement("canvas");
 // the handwriting font has one weight, so shave its edges to match the thin pencil
 function thinText(x,t,z){const W2=Math.ceil(z*t.length*.95+z),H2=Math.ceil(z*2.4),c=TN.getContext("2d");TN.width=W2;TN.height=H2;c.font=x.font;c.textAlign="center";c.textBaseline="middle";c.fillStyle=x.fillStyle;c.lineJoin="round";c.fillText(t,W2/2,H2/2);
   c.globalCompositeOperation="destination-out";c.lineWidth=z*.034;c.strokeText(t,W2/2,H2/2);x.drawImage(TN,-W2/2,-H2/2)}let scrAt=0;
@@ -1107,6 +1108,9 @@ function scratches(x,w,h,k,u,all){const now=performance.now(),want=P.scrN;for(le
       const z=clamp(q.size*.24,24,84)*u,t=q.a+.5,e=[q.x*w+Math.cos(t)*(L*.5+z),q.y*h+Math.sin(t)*(L*.35+z)];if(e[0]<z||e[1]<z*1.5||e[0]>w-z||e[1]>h-z*1.5)continue;
       x.globalAlpha=1;x.save();x.translate(e[0],e[1]);x.rotate((q.seed%3?-1:1)*Math.PI/2+((q.seed%100)/100-.5)*.16);x.font=z+'px "Card Hand",cursive';thinText(x,v.m.toFixed(1),z);x.restore()}}
   x.restore()}
+// a hi-hat's job: every hit lights the next number along the top ruler
+function flashRuler(){if(!P.rulers){P.rulers=1;$("rulers").checked=true}RU.i=(RU.i+1)%RU.n;RU.t=performance.now();markT=0;clearTimeout(RU.off);RU.off=setTimeout(()=>{markT=0},RU.ms+5)}
+$("rulNext").onclick=flashRuler;
 function drawMarks(w,h){
   if(mk.width!==w||mk.height!==h){mk.width=w;mk.height=h}
   const x=mk.getContext("2d");x.clearRect(0,0,w,h);
@@ -1120,7 +1124,8 @@ function drawMarks(w,h){
     const rg=rng(P.seed*13+7),lean=()=>(rg()<.5?-1:1)*(.007+rg()*.012),tk=i=>(i%5?30:i%10?46:64)*u;x.strokeStyle=x.fillStyle=RU.dark?P.cBlk:ink;x.lineWidth=2.4*u;
     const scale=(len,top)=>{const a=lean(),out=Math.abs(Math.sin(a))*len*.5;x.save();if(top){x.translate(len/2,0);x.rotate(a)}else{x.translate(0,len/2);x.rotate(a)}x.beginPath();
       for(let i=1;i*20*u<len;i++){const p=i*20*u-len/2,e=(rg()-.5)*2.4*u,k=(rg()-.5)*1.6*u,z=-out-6*u+(rg()<.07?out+(8+rg()*10)*u:0),q=tk(i)*(.93+rg()*.14)+out*.4;if(top){x.moveTo(p+e,z);x.lineTo(p+e+k,q)}else{x.moveTo(z,p+e);x.lineTo(q,p+e+k)}}x.stroke();
-      if(top){f(13);x.textBaseline="bottom";for(let i=2;i*100*u<len-70*u;i+=2)x.fillText(pad(i*100*S,4),i*100*u-len/2+7*u,tk(10)+out*.4)}x.restore()};
+      if(top){f(13);x.textBaseline="bottom";let n=0;const lit=performance.now()-RU.t<RU.ms;for(let i=2;i*100*u<len-70*u;i+=2,n++){const s=pad(i*100*S,4),X=i*100*u-len/2+7*u,Y=tk(10)+out*.4;
+        if(lit&&RU.i%RU.n===n){x.save();x.fillStyle=RU.dark?P.cBlk:ink;x.fillRect(X-6*u,Y-19*u,x.measureText(s).width+12*u,24*u);x.fillStyle=RU.dark?ink:P.cBlk;x.fillText(s,X,Y);x.restore()}else x.fillText(s,X,Y)}RU.n=Math.max(1,n)}x.restore()};
     scale(w,true);scale(h,false);
     // stamped spec strip, standing on the lower left corner and reading upward, knocked out so it stays legible over anything
     const d=new Date(),stamp=pad(d.getFullYear(),4)+"."+pad(d.getMonth()+1,2)+"."+pad(d.getDate(),2);
