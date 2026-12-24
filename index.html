@@ -131,7 +131,8 @@ input[type=color]{width:100%;height:32px;padding:0;border:1.5px solid var(--line
   <h2>04 / Collage</h2>
   <div id="gCol"></div>
   <div class="row"><button id="layBtn">New layout</button></div>
-  <label class="chk"><input type="checkbox" id="card" checked> Library card with live vector readings</label>
+  <label class="chk"><input type="checkbox" id="voidOn" checked> Black void</label>
+  <label class="chk"><input type="checkbox" id="card" checked> Library card with live vector readings, on some rolls</label>
   <label class="chk"><input type="checkbox" id="rulers"> Ruler ticks and data strip</label>
   <label class="chk"><input type="checkbox" id="vlines"> Vector lines</label>
 
@@ -160,7 +161,8 @@ input[type=color]{width:100%;height:32px;padding:0;border:1.5px solid var(--line
   <div class="cols"><label>Red<input type="color" id="cRed"></label><label>Black<input type="color" id="cBlk"></label><label>White<input type="color" id="cWht"></label><label>Card<input type="color" id="cCard"></label></div>
   <h3>Changing color</h3>
   <div class="cols" id="yRow"><div><input type="color" id="y0" aria-label="Changing color 1"><button type="button" data-y="0" aria-label="Use changing color 1">Use</button></div><div><input type="color" id="y1" aria-label="Changing color 2"><button type="button" data-y="1" aria-label="Use changing color 2">Use</button></div><div><input type="color" id="y2" aria-label="Changing color 3"><button type="button" data-y="2" aria-label="Use changing color 3">Use</button></div><div><input type="color" id="y3" aria-label="Changing color 4"><button type="button" data-y="3" aria-label="Use changing color 4">Use</button></div><div><input type="color" id="y4" aria-label="Changing color 5"><button type="button" data-y="4" aria-label="Use changing color 5">Use</button></div><div><input type="color" id="y5" aria-label="Changing color 6"><button type="button" data-y="5" aria-label="Use changing color 6">Use</button></div><div><input type="color" id="y6" aria-label="Changing color 7"><button type="button" data-y="6" aria-label="Use changing color 7">Use</button></div><div><input type="color" id="y7" aria-label="Changing color 8"><button type="button" data-y="7" aria-label="Use changing color 8">Use</button></div></div>
-  <label class="chk"><input type="checkbox" id="randCol" checked><span>Randomize picks a different one</span></label>
+  <label class="chk"><input type="checkbox" id="randCol" checked><span>Randomize can switch colors</span></label>
+  <div id="gInk"></div>
   <p class="hint">Click a color to edit it. Use puts it in the picture now.</p>
 
   <h2>07 / Audio trigger</h2>
@@ -279,7 +281,7 @@ void main(){
 }</script>
 <script type="x" id="sMosh">
 // alpha is the printing plate: 1 photo, .66 red, .33 yellow, 0 black
-uniform sampler2D st,vec,pic,cur,prv;uniform vec2 res;uniform float tick,block,ghost,heal,ink,S;uniform bool key;
+uniform sampler2D st,vec,pic,cur,prv;uniform vec2 res;uniform float tick,block,ghost,heal,ink,S;uniform bool key,yon;
 vec4 fresh(vec2 p){vec4 c=vec4(texture(pic,p/res).rgb,1.);for(int i=0;i<uPN;i++){float k=uPA[i].y;if(k>2.5&&inPanel(i,p,res))c=vec4(k<3.5?vec3(.35):vec3(.8),k<3.5?.66:.33);}return c;}
 void main(){
   vec2 p=floor(v*res)+.5;vec2 b=floor(p/block);
@@ -292,7 +294,7 @@ void main(){
   o=texelFetch(st,ivec2(clamp(p-m,vec2(0),res-1.)),0);
   if(o.a>.9&&ghost>0.){float d=lum(texture(cur,p/res).rgb)-lum(texture(prv,clamp(p-m,vec2(0),res-1.)/res).rgb);o.rgb=clamp(o.rgb+d*ghost,0.,1.);}
   float a=length(e)/S;
-  if(ink>0.&&a>5.&&h1(vec3(b,tick+.25))<ink*.035*min(a/14.,1.5)){float w=h1(vec3(b,tick+.75));o=w<.6?vec4(vec3(.35),.66):w<.88?vec4(vec3(.8),.33):vec4(0);}
+  if(ink>0.&&a>5.&&h1(vec3(b,tick+.25))<ink*.035*min(a/14.,1.5)){float w=h1(vec3(b,tick+.75));o=w<.6?vec4(vec3(.35),.66):w<.88?(yon?vec4(vec3(.8),.33):vec4(vec3(.35),.66)):vec4(0);}
 }</script>
 <script type="x" id="sShow">
 uniform sampler2D st,pic,cur,mk;uniform vec2 res,outRes;uniform float tone,con,bri,grain,gBg,gt,k;uniform vec3 R,Y,B,W;
@@ -336,8 +338,8 @@ view.addEventListener("webglcontextlost",e=>{e.preventDefault();fatal("The graph
 /* ---------- parameters ---------- */
 const DEF={type:"bleed",follow:85,hold:22,tail:41,blockP:4,speed:30,chaos:22,ghost:16,heal:0.5,auto:7,
   swirl:-3,push:3,pang:180,burst:0,drip:0,
-  cx:67,cy:58,vsize:37,pull:20,flats:1,clean:1,tilt:50,ink:40,seed:11,card:1,cardS:60,rulers:0,vlines:0,mouth:1,mFrom:"both",mWhen:"voice",mFade:0.75,hat:45,rev:3,mShape:38,mEvery:2,mSize:200,mX:9,mY:4,
-  tone:"0",con:170,bri:-2,grain:38,gBg:0,cRed:"#ff1408",cYel:"#f7c600",y0:"#f7c600",y1:"#7a2233",y2:"#ff2e93",y3:"#8fe3c4",y4:"#b4dc7f",y5:"#ff7a1a",y6:"#6f4326",y7:"#7d9bb5",yi:0,cBlk:"#101213",cWht:"#ffecd4",cCard:"#ffeab8",aspect:"16:9",size:"1280"};
+  cx:67,cy:58,vsize:37,void:1,pull:20,flats:1,clean:1,tilt:50,ink:40,seed:11,card:1,cardP:10,cardS:60,rulers:0,vlines:0,mouth:1,mFrom:"both",mWhen:"voice",mFade:0.75,hat:45,rev:3,mShape:38,mEvery:2,mSize:200,mX:9,mY:4,
+  tone:"0",con:170,bri:-2,grain:38,gBg:0,cRed:"#ff1408",cYel:"#f7c600",y0:"#f7c600",y1:"#7a2233",y2:"#ff2e93",y3:"#8fe3c4",y4:"#b4dc7f",y5:"#ff7a1a",y6:"#6f4326",y7:"#7d9bb5",yi:0,yOn:1,yP:50,yHold:3,cBlk:"#101213",cWht:"#ffecd4",cCard:"#ffeab8",aspect:"16:9",size:"1280"};
 let P=Object.assign({},DEF),mine=null;
 const VKEYS=["follow","hold","tail","chaos","ghost","heal","swirl","push","pang","burst","drip"];
 const V0={follow:0,hold:0,tail:0,chaos:0,ghost:0,heal:0.2,swirl:0,push:0,pang:15,burst:0,drip:0};
@@ -353,8 +355,9 @@ const TYPES={
 const G={
  gVec:[["follow","Clip motion",0,500,5,"%",[40,320]],["hold","Repeat each motion",0,120,1," fr",[0,70]],["tail","Motion lingers",0,98,1,"%",[0,95]],["blockP","Block size",1,7,1," px",[3,5]],["speed","Mosh speed",4,60,1," /s"],["chaos","Vector chaos",0,100,1,"%",[0,45]],["ghost","Ghost of motion clip",0,100,1,"%",[0,40]],["heal","Blocks healing",0,20,0.1,"%",[0.1,2.5]],["auto","Fresh picture every",0,30,1," s"]],
  gForce:[["swirl","Swirl",-16,16,1,"%",[-16,16]],["push","Push",0,100,1,"%",[10,60]],["pang","Push angle",0,360,15,"°",[0,360]],["burst","Burst / implode",-100,100,1,"%",[-40,0]],["drip","Drip",0,100,1,"%",[20,80]]],
- gCol:[["flats","Flat color planes",0,4,1,"",[0,4]],["clean","Clean photo panels",0,4,1,"",[0,3]],["tilt","Chance of 15° tilt",0,100,5,"%"],["ink","Color where it moves",0,100,1,"%",[0,60]],["vsize","Black void size",0,100,1,"%",[0,60]],["pull","Void pull",-12,20,1,"%",[-12,20]],["cx","Center X",0,100,1,"%",[20,80]],["cy","Center Y",0,100,1,"%",[20,80]],["cardS","Library card size",10,150,5,"%"]],
+ gCol:[["flats","Flat color planes",0,4,1,"",[0,4]],["clean","Clean photo panels",0,4,1,"",[0,3]],["tilt","Chance of 15° tilt",0,100,5,"%"],["ink","Color where it moves",0,100,1,"%",[0,60]],["vsize","Black void size",35,100,1,"%",[35,100]],["pull","Void pull",-12,20,1,"%",[-12,20]],["cx","Center X",0,100,1,"%"],["cy","Center Y",0,100,1,"%"],["cardP","Library card shows up",0,100,5,"%"],["cardS","Library card size",10,150,5,"%"]],
  gMouth:[["mFade","Fade out after voice",0,5,0.05," s"],["mEvery","New random shape every",0,10,0.5," s"],["hat","Chance of showing the hat",0,100,5,"%"],["mShape","Cutout shape",1,60,1,""],["mSize","Cutout size",100,300,1,"%",[110,220]],["mX","Shift X",-50,50,1,"%",[-30,30]],["mY","Shift Y",-50,50,1,"%",[-30,30]]],
+ gInk:[["yP","Changing color shows up",0,100,5,"%"],["yHold","Stay on one color for",0,60,0.5," s"]],
  gPrint:[["con","Contrast",40,300,5,"%",[100,200]],["bri","Brightness",-50,50,1,"%",[-10,15]],["gBg","Background grain",0,100,1,"%"],["grain","Mouth grain",0,100,1,"%",[20,60]]]
 };
 const YK=["y0","y1","y2","y3","y4","y5","y6","y7"],LAYK={flats:1,clean:1,tilt:1,vsize:1,cx:1,cy:1,seed:1},SEL=["tone","mFrom","mWhen","cRed",...YK,"cBlk","cWht","cCard","aspect","size"];
@@ -363,8 +366,8 @@ for(const g in G)for(const d of G[g]){
   const k=d[0],w=document.createElement("div");w.className="sl";
   w.innerHTML='<div class="top"><span>'+d[1]+'</span><span class="val"></span></div><input type="range" id="p_'+k+'" min="'+d[2]+'" max="'+d[3]+'" step="'+d[4]+'" aria-label="'+d[1]+'">';
   const inp=w.querySelector("input"),val=w.querySelector(".val");
-  const show=()=>{val.textContent=(k==="blockP"?1<<P[k]:(k==="auto"||k==="hold"||k==="mEvery")&&!P[k]?"off":P[k]+d[5])+(k==="blockP"?" px":"")};
-  const set=()=>{P[k]=parseFloat(inp.value);show();if(LAYK[k])layout2();if(k==="blockP")sizeGrid();if(k in V0)markType()};
+  const show=()=>{val.textContent=(k==="blockP"?1<<P[k]:(k==="auto"||k==="hold"||k==="mEvery")&&!P[k]?"off":(k==="cx"||k==="cy"?Math.round(P[k]):P[k])+d[5])+(k==="blockP"?" px":"")};
+  const set=()=>{P[k]=parseFloat(inp.value);show();if(k==="cx"||k==="cy")glide=null;if(k==="cardS"){cardUp=true;markT=0}if(k==="cardP")rollCard();if(LAYK[k])layout2();if(k==="blockP")sizeGrid();if(k in V0)markType()};
   inp.addEventListener("input",set);
   inp.addEventListener("dblclick",()=>{inp.value=(mine?mine.P:DEF)[k]??DEF[k];set()});
   inputs[k]={inp,show};$(g).appendChild(w);
@@ -373,10 +376,14 @@ for(const k of SEL)$(k).addEventListener("input",()=>{
   if((k==="aspect"||k==="size")&&rec){$(k).value=P[k];recSay("Stop recording before changing the frame.");return}
   P[k]=$(k).value;if(k==="aspect"||k==="size")resize()});
 // eight colors share one ink: P.cYel is whichever of y0 to y7 is in use
-function useY(i){P.yi=i;P.cYel=P["y"+i];for(const b of $("yRow").querySelectorAll("button")){const on=+b.dataset.y===i;b.classList.toggle("on",on);b.textContent=on?"On":"Use";b.setAttribute("aria-pressed",on)}}
-for(let i=0;i<YK.length;i++){$("y"+i).addEventListener("input",()=>useY(i));$("yRow").querySelectorAll("button")[i].onclick=()=>{push();useY(i)}}
-for(const k of ["card","rulers","vlines"])$(k).addEventListener("change",()=>{P[k]=$(k).checked?1:0;markT=0});
-function syncUI(){for(const k in inputs){inputs[k].inp.value=P[k];inputs[k].show()}for(const k of SEL)$(k).value=P[k];useY(P.yi);$("card").checked=!!P.card;$("rulers").checked=!!P.rulers;$("vlines").checked=!!P.vlines;$("mouthOn").checked=!!P.mouth;markType()}
+function useY(i){P.yi=i;P.cYel=P["y"+i];for(const b of $("yRow").querySelectorAll("button")){const on=+b.dataset.y===i;b.classList.toggle("on",on);b.textContent=!on?"Use":P.yOn?"On":"Hidden";b.setAttribute("aria-pressed",on)}}
+// picking a color by hand always brings it into the picture
+let yT=-1e9;
+function pickY(i){yT=performance.now();const was=P.yOn;P.yOn=1;useY(i);if(!was){layout2();keyframe()}}
+for(let i=0;i<YK.length;i++){$("y"+i).addEventListener("input",()=>pickY(i));$("yRow").querySelectorAll("button")[i].onclick=()=>{push();pickY(i)}}
+for(const k of ["card","rulers","vlines"])$(k).addEventListener("change",()=>{P[k]=$(k).checked?1:0;if(k==="card")cardUp=true;markT=0});
+$("voidOn").addEventListener("change",()=>{P.void=$("voidOn").checked?1:0;layout2()});
+function syncUI(){$("voidOn").checked=!!P.void;for(const k in inputs){inputs[k].inp.value=P[k];inputs[k].show()}for(const k of SEL)$(k).value=P[k];useY(P.yi);$("card").checked=!!P.card;$("rulers").checked=!!P.rulers;$("vlines").checked=!!P.vlines;$("mouthOn").checked=!!P.mouth;markType()}
 for(const k in TYPES){const b=document.createElement("button");b.textContent=TYPES[k][0];b.dataset.k=k;
   b.addEventListener("click",()=>{push();Object.assign(P,V0,TYPES[k][2]);P.type=k;bloomLeft=0;syncUI();keyframe()});$("types").appendChild(b)}
 function markType(){const t=TYPES[P.type],full=Object.assign({},V0,t[2]),same=VKEYS.every(k=>P[k]===(k in inputs?clamp(full[k],+inputs[k].inp.min,+inputs[k].inp.max):full[k]));
@@ -387,7 +394,7 @@ function markType(){const t=TYPES[P.type],full=Object.assign({},V0,t[2]),same=VK
 let hist=[],fut=[];
 function undoLabel(){$("undo").disabled=!hist.length;$("redo").disabled=!fut.length}
 function push(){hist.push(Object.assign({},P));if(hist.length>30)hist.shift();fut=[];undoLabel()}
-function restore(q){const re=q.aspect!==P.aspect||q.size!==P.size,rb=q.blockP!==P.blockP;P=q;
+function restore(q){const re=q.aspect!==P.aspect||q.size!==P.size,rb=q.blockP!==P.blockP;P=q;glide=null;
   if(re&&rec){P.aspect=curFrame.a;P.size=curFrame.s}
   syncUI();if(re&&!rec)resize();else if(rb)sizeGrid();layout2();undoLabel()}
 $("calm").onclick=()=>{push();for(const k of ["swirl","push","burst","drip","pull","chaos"])P[k]=0;syncUI()};
@@ -412,8 +419,11 @@ $("rand").onclick=()=>{
   for(const g in G)for(const d of G[g]){const k=d[0],r=d[6];if(!r||(sw&&k in V0))continue;if(g==="gCol"&&!lay&&k!=="ink")continue;
     let t=r[0]+Math.random()*(r[1]-r[0]);if(k in force&&Math.random()>force[k])t=0;
     let v=P[k]+(t-P[k])*amt;v=clamp(Math.round(v/d[4])*d[4],d[2],d[3]);P[k]=+v.toFixed(2)}
-  if(lay)P.seed=1+Math.floor(Math.random()*1e6);
-  if($("randCol").checked)P.yi=(P.yi+1+Math.floor(Math.random()*(YK.length-1)))%YK.length;
+  rollCard();
+  if(lay){P.seed=1+Math.floor(Math.random()*1e6);placeVoid()}
+  if(performance.now()-yT>=P.yHold*1000){ // each choice, a color or none, is held at least this long
+    yT=performance.now();P.yOn=Math.random()*100<P.yP?1:0;
+    if($("randCol").checked&&P.yOn)P.yi=(P.yi+1+Math.floor(Math.random()*(YK.length-1)))%YK.length}
   newMouth();syncUI();sizeGrid();layout2();rollPhoto();if(!still&&mot.mf)rollClip();keyframe();
 };
 
@@ -427,16 +437,30 @@ function layout2(){
     // planes lean on a picture edge like stage flats
     const w=wide?.55+r()*.75:.1+r()*.3,h=wide?.07+r()*.24:.5+r()*.7;
     const x=wide?(side<.5?.1:.9):along,y=wide?along:(side<.5?.12:.88);
-    panels.push({r:[x,y,w,h],a:[a,i%2===0?3:4,0,0]})}
+    if(i%2===0||P.yOn)panels.push({r:[x,y,w,h],a:[a,i%2===0?3:4,0,0]})}
   for(let i=0;i<P.clean;i++){const r=rng(P.seed*53+i*613+9),a=ang(r),s=.2+r()*.26,k=.5+r()*1.3;
     panels.push({r:[.12+r()*.76,.14+r()*.72,s*k,s/Math.sqrt(k)],a:[a,i%2===0?1:2,(r()-.5)*.24,(r()-.5)*.24]})}
-  voidPts=[];const m=Math.min(W,H),r=rng(P.seed*7+3);voidR=P.vsize/100*m*.5;
-  if(P.vsize>0){const n=7+Math.floor(r()*4);for(let i=0;i<n;i++){const t=(i+(r()-.5)*.7)/n*Math.PI*2,q=voidR*(.55+r()*.75);
+  voidPts=[];const m=Math.min(W,H),r=rng(P.seed*7+3);voidR=P.void?P.vsize/100*m*.5:0;
+  if(P.void){const n=7+Math.floor(r()*4);for(let i=0;i<n;i++){const t=(i+(r()-.5)*.7)/n*Math.PI*2,q=voidR*(.55+r()*.75);
     voidPts.push([P.cx/100+Math.cos(t)*q*1.15/W,P.cy/100+Math.sin(t)*q/H])}}
   layDirty=true;markT=0;
 }
 let layDirty=false;
-$("layBtn").onclick=()=>{push();P.seed=1+Math.floor(Math.random()*1e6);layout2();keyframe()};
+// the library card turns up on only some rolls; ticking its box or sizing it brings it out to be seen
+let cardUp=false;
+function rollCard(){cardUp=Math.random()*100<P.cardP;markT=0}
+// the void lands anywhere, edges included, and only now and then in the middle
+function placeVoid(){let x,y;do{x=5+Math.random()*90;y=5+Math.random()*90}while(Math.abs(x-50)<20&&Math.abs(y-50)<20&&Math.random()<.8);glide=[["cx",jerk(P.cx,x)],["cy",jerk(P.cy,y)]];glideT=performance.now()}
+// a hand jerking a fader: a wrong stab or two, a short hold after each, then home. X and Y each get their own.
+let glide=null,glideT=0;
+function jerk(a,z){const o=[];let t=Math.random()*90,from=a;const n=1+Math.floor(Math.random()*2.4);
+  for(let i=0;i<=n;i++){const to=i===n?Math.round(z):clamp(Math.round(z+(Math.random()-.5)*80*(1-i/(n+1))),5,95),d=110+Math.random()*170;o.push([t,d,from,to]);t+=d+40+Math.random()*130;from=to}
+  return o}
+function slideVoid(now){if(!glide)return;const t=now-glideT;let live=false;
+  for(const [k,s] of glide){let v=s[0][2];for(const [t0,d,a,z] of s){if(t<t0)break;const q=Math.min(1,(t-t0)/d);v=a+(z-a)*(1-(1-q)*(1-q))}
+    const e=s[s.length-1];if(t<e[0]+e[1])live=true;else v=e[3];P[k]=+v.toFixed(1);inputs[k].inp.value=P[k];inputs[k].show()}
+  layout2();if(!live)glide=null}
+$("layBtn").onclick=()=>{push();P.seed=1+Math.floor(Math.random()*1e6);placeVoid();syncUI();layout2();keyframe()};
 
 /* ---------- GL helpers ---------- */
 const VS="#version 300 es\nout vec2 v;void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);v=p;gl_Position=vec4(p*2.-1.,0,1);}";
@@ -690,7 +714,7 @@ for(const n of ["pointerup","pointercancel"])view.addEventListener(n,()=>{br.on=
 let tick=0,idle=0,rolling=0;
 function panelU(){const r=new Float32Array(32),a=new Float32Array(32),v=new Float32Array(24);panels.forEach((p,i)=>{r.set(p.r,i*4);a.set(p.a,i*4)});voidPts.forEach((p,i)=>v.set(p,i*2));return{uPR:r,uPA:a,uPN:panels.length,uVoid:v,uVN:voidPts.length}}
 function step(){
-  tick++;const h=tick%4096,block=1<<P.blockP;
+  slideVoid(performance.now());tick++;const h=tick%4096,block=1<<P.blockP;
   if(upload(pic)||picDirty){crop(pic,B.pic);picDirty=false}
   // the same clip can be both picture and motion, so compare stamps rather than uploads
   const same=mot===pic;let fresh=same?mot.stamp!==mot.seen:upload(mot);mot.seen=mot.stamp;
@@ -708,7 +732,7 @@ function step(){
     follow:still?0:P.follow/100,chaos:P.chaos/100+hit*1.1,swirl:P.swirl/100,push:P.push/100,pang:P.pang*Math.PI/180,burst:P.burst/100-hit*1.5,drip:P.drip/100,pull:P.pull/100,vr:voidR});
   br.dx=br.dy=0;
   const now=performance.now();if(P.auto>0&&now-lastKey>P.auto*1000)wantKey=true;
-  run(PR.mosh,B.s1,Object.assign({st:B.s0.t,vec:B.vec.t,pic:B.pic.t,cur:B.cur.t,prv:B.prv.t,res:R,tick:h,block,S,ghost:!still&&primed>1&&fresh?P.ghost/100:0,heal:P.heal/100,ink:P.ink/100,key:wantKey?1:0},panelU()));
+  run(PR.mosh,B.s1,Object.assign({st:B.s0.t,vec:B.vec.t,pic:B.pic.t,cur:B.cur.t,prv:B.prv.t,res:R,tick:h,block,S,ghost:!still&&primed>1&&fresh?P.ghost/100:0,heal:P.heal/100,ink:P.ink/100,key:wantKey?1:0,yon:P.yOn?1:0},panelU()));
   [B.s0,B.s1]=[B.s1,B.s0];
   if(wantKey){wantKey=false;lastKey=now;rolling++;}
 }
@@ -914,7 +938,7 @@ function drawMarks(w,h){
       x.strokeStyle=P.cYel;x.beginPath();x.moveTo(X,Y);x.lineTo(ex,ey);x.stroke();x.fillStyle=P.cYel;x.fillRect(X-3*u,Y-3*u,6*u,6*u);
       const s=v.m.toFixed(1),q=x.measureText(s).width+10*u,lx=clamp(ax<0?ex-q:ex,0,w-q);x.fillRect(lx,ey-9*u,q,18*u);x.fillStyle=P.cBlk;x.fillText(s,lx+5*u,ey+u)}
   }
-  if(P.card)drawCard(x,w,h,S*w/W,vecStats());
+  if(P.card&&cardUp)drawCard(x,w,h,S*w/W,vecStats());
   gl.bindTexture(gl.TEXTURE_2D,mkT);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);
   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,mk);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);
 }
@@ -930,7 +954,7 @@ function frame(now){
   if(!n&&!layDirty)return;
   while(n-->0)step();
   layDirty=false;
-  if(now-markT>(P.card?40:120)){readVec();drawMarks(W,H);markT=now}
+  if(now-markT>(P.card&&cardUp?40:120)){readVec();drawMarks(W,H);markT=now}
   if(now-sleepT>2000){sleepUnused();sleepT=now}
   show();
 }
@@ -981,7 +1005,7 @@ const autoSay=()=>{const t=60/$("bpm").value*$("autoN").value;$("autoMsg").textC
 for(const i of ["autoBg","autoN","bpm"])$(i).addEventListener("input",()=>{autoLast=performance.now();autoSay()});
 function nextPhoto(){if(pool.length){rollPhoto();return}const o=items.filter(i=>i.kind==="photo"&&i!==pic);if(o.length)setPic(o[Math.floor(Math.random()*o.length)])}
 function autoTick(now){if(!$("autoBg").checked||!tv.paused){autoLast=now;return}const iv=60000/$("bpm").value*$("autoN").value;if(!autoLast)autoLast=now;
-  if(now-autoLast>=iv){autoLast=now-autoLast>iv*2?now:autoLast+iv;acc=Math.max(acc,1);if($("autoDo").value==="photo")nextPhoto();else $("rand").click()}}
+  if(now-autoLast>=iv){autoLast=now-autoLast>iv*2?now:autoLast+iv;acc=Math.max(acc,1);if($("autoDo").value==="photo"){rollCard();nextPhoto()}else $("rand").click()}}
 function kickTick(){
   const it=soundItem(),from=[];if(A.el&&!A.el.paused)from.push("the audio loop");if(vidAudible())from.push(it.name);if(micLive())from.push("your mic");
   const m=(!A.ready||!from.length?"Not listening yet. Play a loop, a video with sound, or turn on the camera mic.":"Listening to "+from.join(" and ")+". "+A.count2+(A.count2===1?" kick heard.":" kicks heard."))+($("kickDo").value?"":"");
@@ -1136,6 +1160,7 @@ function cleanP(p){const o=Object.assign({},DEF);
   if(p&&p.y0===undefined&&/^#[0-9a-f]{6}$/i.test(p.cYel)&&p.cYel.toLowerCase()!==DEF.y0){o.y1=p.cYel;o.yi=1}
   for(const k of YK)if(!/^#[0-9a-f]{6}$/i.test(o[k]))o[k]=DEF[k];
   if(!YK.includes("y"+o.yi))o.yi=0;o.cYel=o["y"+o.yi];
+  if(p&&p.void===undefined&&p.vsize===0)o.void=0; // zero used to be how it was turned off
   o.rev=DEF.rev;if(!TYPES[o.type])o.type=DEF.type;
   for(const k of SEL)if($(k).tagName==="SELECT"&&![...$(k).options].some(q=>q.value===o[k]))o[k]=DEF[k];
   return o}
