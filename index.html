@@ -136,6 +136,9 @@ input[type=color]{width:100%;height:32px;padding:0;border:1.5px solid var(--line
   <h2>04 / Collage</h2>
   <div id="gCol"></div>
   <div class="row"><button id="layBtn">New layout</button></div>
+  <label class="chk"><input type="checkbox" id="layBeat" checked> New layout on the beat</label>
+  <div class="row"><label for="layN">Every</label><select id="layN"><option value="1">Beat</option><option value="2">2nd beat</option><option value="4" selected>4th beat</option><option value="8">8th beat</option><option value="16">16th beat</option></select></div>
+  <p class="hint" id="layMsg"></p>
   <label class="chk"><input type="checkbox" id="voidOn" checked> Black void</label>
   <label class="chk"><input type="checkbox" id="card" checked> Library card with live vector readings, on some rolls</label>
   <label class="chk"><input type="checkbox" id="rulers"> Ruler ticks and vertical data strip</label>
@@ -1085,7 +1088,7 @@ let last=0,acc=0,sleepT=0;
 function frame(now){
   requestAnimationFrame(frame);
   if(!pic||gl.isContextLost())return;
-  kickTick();autoTick(now);detectTick(now);if(P.mouth&&P.mEvery>0&&(mouthAlpha()===1)&&now-mouthT>P.mEvery*1000)newMouth();
+  kickTick();autoTick(now);layTick(now);detectTick(now);if(P.mouth&&P.mEvery>0&&(mouthAlpha()===1)&&now-mouthT>P.mEvery*1000)newMouth();
   const dt=Math.min(.1,(now-last)/1000||0);last=now;acc+=dt*P.speed;
   let n=Math.min(2,Math.floor(acc));acc-=Math.floor(acc);
   if(!n&&!layDirty)return;
@@ -1133,6 +1136,28 @@ $("sens").addEventListener("input",()=>{$("sensVal").textContent=$("sens").value
 $("vol").addEventListener("input",()=>{$("volVal").textContent=$("vol").value+"%";if(A.gain&&tv.paused)A.gain.gain.value=$("vol").value/100});
 $("bpm").addEventListener("input",()=>{$("bpmVal").textContent=$("bpm").value+" BPM"});
 $("everyN").addEventListener("input",()=>{A.count=0});
+/*beat*/
+// finds the pulse in the drums: tries every tempo from 80 to 160 against the hits of the last eight seconds, keeps the one whose beats land
+// on the most of them, then runs its own count, nudged by each new hit, so a missing or extra kick doesn't throw it off
+const BT={on:[],T:0,next:0,n:0,bar:[0,0,0,0],ok:false,last:-9,
+  fit(T){const h=this.on,e=h[h.length-1][0],b=h[0][0];let best=[-1,0];for(let a=Math.max(0,h.length-10);a<h.length;a++){let s=0,x=0,w=0;const p=h[a][0],hit=new Set();for(const [t] of h){const k=(t-p)/T,q=Math.round(k),d=(k-q)*T,g=Math.exp(-d*d/.0012);s+=g;x+=g*d;w+=g;if(g>.4)hit.add(q)}
+      const beats=Math.max(1,(e-b)/T+1),v=s/h.length+Math.min(1,hit.size/beats)*1.1;if(v>best[0])best=[v,p+x/Math.max(w,1e-6)]}return best},
+  hit(t,sn){const h=this.on;if(h.length&&t-this.last>3)this.reset();this.last=t;h.push([t,sn]);while(h[0][0]<t-8)h.shift();if(h.length<6||t-h[0][0]<2.2)return;
+    let b=[-1,0],T=0;const go=(x)=>{const f=this.fit(x),v=f[0]+(this.ok&&Math.abs(x-this.T)<.012?.12:0);if(v>b[0]){b=[v,f[1]];T=x}};for(let m=80;m<=160;m+=1)go(60/m);const c=T;for(let d=-6;d<7;d++)go(c+d*.0007);
+    if(b[0]<1.05){return}const ph=b[1];
+    if(!this.ok||Math.abs(T-this.T)>.02){this.T=T;this.next=ph+Math.ceil((t-ph)/T+.02)*T;this.ok=true;this.bar=[0,0,0,0];
+      for(const [q,z] of h){const k=Math.round((q-this.next)/T);if(Math.abs((q-this.next)/T-k)<.14)this.bar[((this.n+k)%4+4)%4]+=z?-1:1}}
+    else{this.T+=(T-this.T)*.3;let d=(ph-this.next)/T;d-=Math.round(d);this.next+=d*T*.35;const k=(t-this.next)/this.T,q=Math.round(k);if(Math.abs(k-q)<.14){const i=((this.n+q)%4+4)%4;this.bar=this.bar.map(v=>v*.97);this.bar[i]+=sn?-1:1}}},
+  reset(){this.on=[];this.ok=false},
+  // calls f(beat number, 0 being the one) for every beat that has come due
+  run(t,f){if(!this.ok)return;if(t-this.last>3){this.reset();return}while(t>=this.next){let o=0;for(let i=1;i<4;i++)if(this.bar[i]>this.bar[o]+.8)o=i;if(this.one===undefined||this.bar[o]>this.bar[this.one]+1.5)this.one=o;const c=this.n-this.one;this.n++;this.next+=this.T;f(c)}}};
+/*end beat*/
+// a new layout every so many beats: the music's beats while there are drums to follow, the silent tempo's otherwise
+const LB={at:-9,t0:0};
+function layTick(now){if(!$("layBeat").checked||!tv.paused)return;const n=+$("layN").value;
+  if(BT.ok&&A.ready&&sounding())BT.run(A.ctx.currentTime,c=>{if(((c%n)+n)%n===0&&now-LB.at>BT.T*n*550){LB.at=now;acc=Math.max(acc,1);$("layBtn").click()}});
+  else if($("autoBg").checked&&!(A.ready&&playingSound())){const iv=60000/$("bpm").value*n;if(now-LB.at>=iv){LB.at=now-LB.at>iv*2?now:LB.at+iv;$("layBtn").click()}}
+  const m=BT.ok&&A.ready&&sounding()?"Following the drums at "+Math.round(60/BT.T)+" BPM.":A.ready&&playingSound()?"Listening for the beat.":$("autoBg").checked?"No drums playing, so it counts by the silent tempo.":"Waiting for drums.";if($("layMsg").textContent!==m)$("layMsg").textContent=m}
 // every snare flips to the photo before this one, and the next snare flips back. The layout and settings stay put
 let snareT=0;
 function snareHit(){const d=$("snareDot");d.classList.add("hit");clearTimeout(snareT);snareT=setTimeout(()=>d.classList.remove("hit"),90);
@@ -1168,7 +1193,7 @@ const EARS=`registerProcessor("ears",class extends AudioWorkletProcessor{
     // kick: a quick jump in the low end, stronger than anything in the speech range, measured against the last 90 ms and against what the track has been doing
     this.env+=(e/N-this.env)*.3;const L=10*Math.log10(this.env+1e-10),s=this.ks,dt=N/sampleRate;let mn=0;for(const h of this.hist)mn=Math.min(mn,h);
     this.hist[this.hi]=L;this.hi=(this.hi+1)%this.hist.length;this.peak=Math.max(L,this.peak-dt*4);this.wait-=dt;
-    if(this.wait<=0&&L-mn>9-7*s&&L>this.avg+5-5*s&&L>this.peak-(7+14*s)&&L>-42-16*s&&L>10*Math.log10(this.me+1e-10)-1){this.wait=.18;this.port.postMessage({kick:1})}
+    if(this.wait<=0&&L-mn>9-7*s&&L>this.avg+5-5*s&&L>this.peak-(7+14*s)&&L>-42-16*s&&L>10*Math.log10(this.me+1e-10)-1){this.wait=.18;this.port.postMessage({kick:1,t:currentTime})}
     this.avg+=(L-this.avg)*dt/.35;
     for(let i=0;i<N;i++){const x=this.mix(ins[1],i);let y=x;for(const q of this.vb)y=this.bq(q,y);mid+=y*y;this.low+=x*x;if(++this.di>=this.dec){this.di=0;this.buf[this.bi++]=y;if(this.bi>=this.n){this.voice();this.bi=0}}}
     this.me+=(mid/N-this.me)*.3;return true}
@@ -1177,7 +1202,7 @@ const EARS=`registerProcessor("ears",class extends AudioWorkletProcessor{
   snare(e,dt){const X=[],J=[],s=this.ss-.5,lg=Math.log10;for(let z=0;z<3;z++){const v=this.sv[z]+=(e[z]-this.sv[z])*.35,h=this.sH[z];h[this.si]=v+1e-10;let m=1;for(const q of h)m=Math.min(m,q);J[z]=10*lg((v+1e-10)/m);X[z]=10*lg(Math.max(1e-10,v-m))}
     this.si=(this.si+1)%this.sH[0].length;const [m,h,k]=X;this.pm=Math.max(m,this.pm-dt*2);this.ph=Math.max(h,this.ph-dt*2);this.sw-=dt;
     const up=J[0]>4.4-5*s&&J[1]>11.2-12*s&&m>this.pm-Math.max(1,2.7+6*s)&&h>this.ph-Math.max(2,6.2+10*s)&&m-h>-7.2&&m-h<17.2&&k-m<9.5&&m>-50-16*s;
-    this.sn=up?this.sn+1:0;if(this.sn>=3&&this.sw<=0){this.sw=.12;this.port.postMessage({snare:1})}}
+    this.sn=up?this.sn+1:0;if(this.sn>=3&&this.sw<=0){this.sw=.12;this.port.postMessage({snare:1,t:currentTime})}}
   // voice: louder than the room, and with the steady pitch of vocal cords (75 to 420 Hz)
   voice(){const b=this.buf,n=this.n,T=n/this.fr;let e=0;for(const v of b)e+=v*v;const db=10*Math.log10(e/n+1e-10);let best=0;
     const lowDb=10*Math.log10(this.low/(n*this.dec)+1e-10);this.low=0;
@@ -1191,7 +1216,7 @@ const EARS=`registerProcessor("ears",class extends AudioWorkletProcessor{
 function listen(){
   if(!A.ctx.audioWorklet)return;const u=URL.createObjectURL(new Blob([EARS],{type:"text/javascript"}));
   A.ctx.audioWorklet.addModule(u).then(()=>{const e=A.ears=new AudioWorkletNode(A.ctx,"ears",{numberOfInputs:2,numberOfOutputs:1});A.an.connect(e,0,0);A.vad.connect(e,0,1);e.connect(A.ctx.destination);
-    e.port.onmessage=m=>{if("voice" in m.data)A.voice=m.data.voice;else if(m.data.snare)snareHit();else{A.count2++;beat()}};tune()}).catch(x=>console.error(x));
+    e.port.onmessage=m=>{if("voice" in m.data)A.voice=m.data.voice;else if(m.data.snare){BT.hit(m.data.t,1);snareHit()}else{BT.hit(m.data.t,0);A.count2++;beat()}};tune()}).catch(x=>console.error(x));
 }
 function tune(){if(A.ears)A.ears.port.postMessage({ks:$("sens").value/100,vs:$("vsens").value/100,ss:$("snsens").value/100})}
 $("sens").addEventListener("input",tune);$("snsens").addEventListener("input",()=>{$("snsensVal").textContent=$("snsens").value;tune()});$("vsens").addEventListener("input",()=>{$("vsensVal").textContent=$("vsens").value;tune()});
@@ -1293,7 +1318,7 @@ $("rec").onclick=()=>{
 };
 
 /* ---------- remembering the last session, in this browser only ---------- */
-const LS="datamosher.v1",UI=["snare","snsens","punch","vsens","amt","randType","randLay","randCol","kickDo","everyN","sens","vol","autoBg","autoDo","autoN","bpm","vidSound","camMic","recAudio","recFps","expK"];
+const LS="datamosher.v1",UI=["layBeat","layN","snare","snsens","punch","vsens","amt","randType","randLay","randCol","kickDo","everyN","sens","vol","autoBg","autoDo","autoN","bpm","vidSound","camMic","recAudio","recFps","expK"];
 let dbP=null,forgetting=false,saveT=0,saveWait=0,saving=false,sid=Date.now(),lastLS="";
 const db=()=>dbP||(dbP=new Promise((ok,no)=>{const q=indexedDB.open("datamosher",1);q.onupgradeneeded=()=>q.result.createObjectStore("kv");q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error)}));
 async function kv(mode,fn){const d=await db();return new Promise((ok,no)=>{const t=d.transaction("kv",mode),q=fn(t.objectStore("kv"));t.oncomplete=()=>ok(q&&q.result);t.onerror=t.onabort=()=>no(t.error)})}
