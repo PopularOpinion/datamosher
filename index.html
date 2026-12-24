@@ -136,6 +136,7 @@ input[type=color]{width:100%;height:32px;padding:0;border:1.5px solid var(--line
   <label class="chk"><input type="checkbox" id="card" checked> Library card with live vector readings, on some rolls</label>
   <label class="chk"><input type="checkbox" id="rulers"> Ruler ticks and vertical data strip</label>
   <label class="chk"><input type="checkbox" id="vlines"> Pencil scratches</label>
+  <label class="chk"><input type="checkbox" id="trace" checked> Tracing: a hand draws around things in the photo</label>
 
   <h2>05 / Mouths</h2>
   <label class="chk"><input type="checkbox" id="mouthOn" checked> Keep mouths on top</label>
@@ -295,7 +296,7 @@ void main(){
 <script type="x" id="sMosh">
 // alpha is the printing plate: 1 photo, .66 red, .33 yellow, 0 black
 uniform sampler2D st,vec,pic,cur,prv;uniform vec2 res;uniform float tick,block,ghost,heal,ink,S;uniform bool key,yon;
-vec4 fresh(vec2 p){vec4 c=vec4(texture(pic,p/res).rgb,1.);for(int i=0;i<uPN;i++){float k=uPA[i].y;if(k>2.5&&inPanel(i,p,res))c=vec4(k<3.5?vec3(.35):vec3(.8),k<3.5?.66:.33);}return c;}
+vec4 fresh(vec2 p){vec4 c=vec4(texture(pic,p/res).rgb,1.);for(int i=0;i<uPN;i++){float k=uPA[i].y;if(k>4.5)k-=2.;if(k>2.5&&inPanel(i,p,res))c=vec4(k<3.5?vec3(.35):vec3(.8),k<3.5?.66:.33);}return c;}
 void main(){
   vec2 p=floor(v*res)+.5;vec2 b=floor(p/block);
   if(inVoid(p,res)){o=vec4(1,0,1,0);return;} // marked, so it can be told from black that is allowed to smear
@@ -346,7 +347,11 @@ void main(){
     if(f<0.)q=mix(B,W,.012+.02*(1.-u.y)+.2*(1.-smoothstep(0.,mr*.0035,-f))); // a little light on the face and a worn bright edge
     else{vec2 sl=slab(p);if(sl.x>0.)q=mix(B,W,sl.y);
       else{vec2 C=res*vec2(.6,1.3);q*=1.-.62*(1.-smoothstep(-mr*.02,mr*.055,edge(C+(p-vec2(mr*.028,mr*.05)*(uSl/.2)-C)/(1.-uSl))));}}} // soft shadow of its back
-  for(int i=0;i<uPN;i++){float kd=uPA[i].y;if(kd<2.5&&inPanel(i,p,res)){vec2 s=clamp(u+uPA[i].zw,0.,1.);q=kd<1.5?pr(texture(pic,s).rgb,u,gBg):pr(texture(cur,s).rgb,u,gBg);}}
+  for(int i=0;i<uPN;i++){float kd=uPA[i].y;if(!inPanel(i,p,res))continue;
+    if(kd>4.5)q=kd<5.5?R:Y;
+    else if(kd<2.5&&uPA[i].z>5.){vec2 l=p-uPR[i].xy*res,h=uPR[i].zw*min(res.x,res.y);float a=uPA[i].x,c=cos(a),s=sin(a);l=vec2(l.x*c+l.y*s,-l.x*s+l.y*c)/h+.5;vec3 k=vec3(0);
+      for(int y=0;y<3;y++)for(int x=0;x<3;x++){vec2 g=l+(vec2(x,y)-1.)/3./h;k+=kd<1.5?texture(rp,g).rgb:texture(rm,g).rgb;}q=pr(k/9.,u,gBg);}
+    else if(kd<2.5){vec2 s=clamp(u+uPA[i].zw,0.,1.);q=kd<1.5?pr(texture(pic,s).rgb,u,gBg):pr(texture(cur,s).rgb,u,gBg);}}
   vec4 m=texture(mk,u);vec3 mc=m.rgb/max(m.a,.001);
   if(m.a>.02&&min(mc.r,mc.b)>.15&&abs(mc.r-mc.b)<.12&&mc.g<.35*mc.r){ // pencil: catches on the tooth of the paper, light on dark and dark on light
     float t=h1(vec3(floor(p*outRes/res/max(1.,outRes.x/res.x)),5.))*.6+h1(vec3(floor(p/2.),9.))*.4;m.a*=smoothstep(.12,.55,t+m.a*.35);float gl=0.;for(int y=-2;y<3;y++)for(int x=-2;x<3;x++){vec4 g=texelFetch(st,ivec2(clamp(p+vec2(x,y)*17.,vec2(0),res-1.)),0);gl+=g.a<.1?0.:g.a>.9?clamp((lum(g.rgb)-.5)*con+.5+bri,0.,1.):lum(g.a>.5?R:Y);}
@@ -374,7 +379,7 @@ view.addEventListener("webglcontextlost",e=>{e.preventDefault();fatal("The graph
 const DEF={type:"bleed",follow:85,hold:22,tail:41,blockP:4,speed:30,chaos:22,ghost:16,heal:0.5,auto:7,
   swirl:-3,push:3,pang:180,burst:0,drip:0,
   cx:67,cy:58,vsize:37,void:1,slab:18,dragP:10,pull:20,flats:1,clean:1,tilt:50,ink:40,seed:11,card:1,cardP:10,cardS:60,rulers:0,vlines:0,scrN:2,mouth:1,mFrom:"both",mWhen:"voice",mFade:0.75,hat:45,rev:3,mShape:38,mEvery:2,mSize:200,mX:9,mY:4,
-  tone:"0",con:170,bri:-2,grain:38,gBg:0,cRed:"#ff1408",cYel:"#f7c600",y0:"#f7c600",y1:"#7a2233",y2:"#ff2e93",y3:"#8fe3c4",y4:"#b4dc7f",y5:"#ff7a1a",y6:"#6f4326",y7:"#7d9bb5",yi:0,yOn:1,yP:50,yHold:3,cBlk:"#101213",cWht:"#ffecd4",cCard:"#ffeab8",aspect:"16:9",size:"1280"};
+  zoom:100,tight:15,overP:75,trace:1,tone:"0",con:170,bri:-2,grain:38,gBg:0,cRed:"#ff1408",cYel:"#f7c600",y0:"#f7c600",y1:"#7a2233",y2:"#ff2e93",y3:"#8fe3c4",y4:"#b4dc7f",y5:"#ff7a1a",y6:"#6f4326",y7:"#7d9bb5",yi:0,yOn:1,yP:50,yHold:3,cBlk:"#101213",cWht:"#ffecd4",cCard:"#ffeab8",aspect:"16:9",size:"1280"};
 let P=Object.assign({},DEF),mine=null;
 const VKEYS=["follow","hold","tail","chaos","ghost","heal","swirl","push","pang","burst","drip"];
 const V0={follow:0,hold:0,tail:0,chaos:0,ghost:0,heal:0.2,swirl:0,push:0,pang:15,burst:0,drip:0};
@@ -390,10 +395,10 @@ const TYPES={
 const G={
  gVec:[["follow","Clip motion",0,500,5,"%",[40,320]],["hold","Repeat each motion",0,120,1," fr",[0,70]],["tail","Motion lingers",0,98,1,"%",[0,95]],["blockP","Block size",1,7,1," px",[3,5]],["speed","Mosh speed",4,60,1," /s"],["chaos","Vector chaos",0,100,1,"%",[0,16]],["ghost","Ghost of motion clip",0,100,1,"%",[0,40]],["heal","Blocks healing",0,20,0.1,"%",[0.1,2.5]],["auto","Fresh picture every",0,30,1," s"]],
  gForce:[["swirl","Swirl",-16,16,1,"%",[-16,16]],["push","Push",0,100,1,"%",[10,60]],["pang","Push angle",0,360,15,"°",[0,360]],["burst","Burst / implode",-100,100,1,"%",[-40,0]],["drip","Drip",0,100,1,"%",[20,80]]],
- gCol:[["flats","Flat color planes",0,4,1,"",[0,4]],["clean","Clean photo panels",0,4,1,"",[0,3]],["tilt","Chance of 15° tilt",0,100,5,"%"],["ink","Color where it moves",0,100,1,"%",[0,60]],["vsize","Black void size",35,100,1,"%",[35,100]],["slab","Void slab thickness",0,45,1,"%"],["dragP","Void slides to its new spot",0,100,5,"%"],["pull","Void pull",-12,20,1,"%",[-12,20]],["scrN","Most pencil scratches at once",1,12,1,""],["cardP","Library card shows up",0,100,5,"%"],["cardS","Library card size",10,150,5,"%"]],
+ gCol:[["flats","Flat color planes",0,4,1,"",[0,4]],["clean","Clean photo panels",0,4,1,"",[0,3]],["tilt","Chance of 15° tilt",0,100,5,"%"],["ink","Color where it moves",0,100,1,"%",[0,60]],["vsize","Black void size",35,100,1,"%",[35,100]],["overP","A shape partly over the void",0,100,5,"%"],["slab","Void slab thickness",0,45,1,"%"],["dragP","Void slides to its new spot",0,100,5,"%"],["pull","Void pull",-12,20,1,"%",[-12,20]],["scrN","Most pencil scratches at once",1,12,1,""],["cardP","Library card shows up",0,100,5,"%"],["cardS","Library card size",10,150,5,"%"]],
  gMouth:[["mFade","Fade out after voice",0,5,0.05," s"],["mEvery","New random shape every",0,10,0.5," s"],["hat","Chance of showing the hat",0,100,5,"%"],["mShape","Cutout shape",1,60,1,""],["mSize","Cutout size",100,300,1,"%",[110,220]],["mX","Shift X",-50,50,1,"%",[-30,30]],["mY","Shift Y",-50,50,1,"%",[-30,30]]],
  gInk:[["yP","Changing color shows up",0,100,5,"%"],["yHold","Stay on one color for",0,60,0.5," s"]],
- gPrint:[["con","Contrast",40,300,5,"%",[100,200]],["bri","Brightness",-50,50,1,"%",[-10,15]],["gBg","Background grain",0,100,1,"%"],["grain","Mouth grain",0,100,1,"%",[20,60]]]
+ gPrint:[["zoom","Photo zoom",60,260,1,"%"],["tight","Chance of a tight crop",0,100,5,"%"],["con","Contrast",40,300,5,"%",[100,200]],["bri","Brightness",-50,50,1,"%",[-10,15]],["gBg","Background grain",0,100,1,"%"],["grain","Mouth grain",0,100,1,"%",[20,60]]]
 };
 const YK=["y0","y1","y2","y3","y4","y5","y6","y7"],LAYK={flats:1,clean:1,tilt:1,vsize:1,cx:1,cy:1,seed:1},SEL=["tone","mFrom","mWhen","cRed",...YK,"cBlk","cWht","cCard","aspect","size"];
 const inputs={};
@@ -402,7 +407,7 @@ for(const g in G)for(const d of G[g]){
   w.innerHTML='<div class="top"><span>'+d[1]+'</span><span class="val"></span></div><input type="range" id="p_'+k+'" min="'+d[2]+'" max="'+d[3]+'" step="'+d[4]+'" aria-label="'+d[1]+'">';
   const inp=w.querySelector("input"),val=w.querySelector(".val");
   const show=()=>{val.textContent=(k==="blockP"?1<<P[k]:(k==="auto"||k==="hold"||k==="mEvery")&&!P[k]?"off":P[k]+d[5])+(k==="blockP"?" px":"")};
-  const set=()=>{P[k]=parseFloat(inp.value);show();if(k==="cardS"){cardUp=true;markT=0}if(k==="cardP")rollCard();if(LAYK[k])layout2();if(k==="blockP")sizeGrid();if(k in V0)markType()};
+  const set=()=>{P[k]=parseFloat(inp.value);show();if(k==="cardS"){cardUp=true;markT=0}if(k==="cardP")rollCard();if(k==="zoom"){picDirty=true;keyframe()}if(LAYK[k])layout2();if(k==="blockP")sizeGrid();if(k in V0)markType()};
   inp.addEventListener("input",set);
   inp.addEventListener("dblclick",()=>{inp.value=(mine?mine.P:DEF)[k]??DEF[k];set()});
   inputs[k]={inp,show};$(g).appendChild(w);
@@ -416,9 +421,9 @@ function useY(i){P.yi=i;P.cYel=P["y"+i];for(const b of $("yRow").querySelectorAl
 let yT=-1e9;
 function pickY(i){yT=performance.now();const was=P.yOn;P.yOn=1;useY(i);if(!was){layout2();keyframe()}}
 for(let i=0;i<YK.length;i++){$("y"+i).addEventListener("input",()=>pickY(i));$("yRow").querySelectorAll("button")[i].onclick=()=>{push();pickY(i)}}
-for(const k of ["card","rulers","vlines"])$(k).addEventListener("change",()=>{P[k]=$(k).checked?1:0;if(k==="card")cardUp=true;markT=0});
+for(const k of ["card","rulers","vlines","trace"])$(k).addEventListener("change",()=>{P[k]=$(k).checked?1:0;if(k==="card")cardUp=true;markT=0});
 $("voidOn").addEventListener("change",()=>{P.void=$("voidOn").checked?1:0;layout2()});
-function syncUI(){$("voidOn").checked=!!P.void;for(const k in inputs){inputs[k].inp.value=P[k];inputs[k].show()}for(const k of SEL)$(k).value=P[k];useY(P.yi);$("card").checked=!!P.card;$("rulers").checked=!!P.rulers;$("vlines").checked=!!P.vlines;$("mouthOn").checked=!!P.mouth;markType()}
+function syncUI(){$("voidOn").checked=!!P.void;for(const k in inputs){inputs[k].inp.value=P[k];inputs[k].show()}for(const k of SEL)$(k).value=P[k];useY(P.yi);$("card").checked=!!P.card;$("rulers").checked=!!P.rulers;$("vlines").checked=!!P.vlines;$("trace").checked=!!P.trace;$("mouthOn").checked=!!P.mouth;markType()}
 for(const k in TYPES){const b=document.createElement("button");b.textContent=TYPES[k][0];b.dataset.k=k;
   b.addEventListener("click",()=>{push();Object.assign(P,V0,TYPES[k][2]);P.type=k;bloomLeft=0;syncUI();keyframe()});$("types").appendChild(b)}
 function markType(){const t=TYPES[P.type],full=Object.assign({},V0,t[2]),same=VKEYS.every(k=>P[k]===(k in inputs?clamp(full[k],+inputs[k].inp.min,+inputs[k].inp.max):full[k]));
@@ -429,7 +434,7 @@ function markType(){const t=TYPES[P.type],full=Object.assign({},V0,t[2]),same=VK
 let hist=[],fut=[],sDir=-1;
 function undoLabel(){$("undo").disabled=!hist.length;$("redo").disabled=!fut.length}
 function push(){hist.push(Object.assign({},P));if(hist.length>30)hist.shift();fut=[];sDir=-1;undoLabel()}
-function restore(q){const re=q.aspect!==P.aspect||q.size!==P.size,rb=q.blockP!==P.blockP;const mv=q.seed!==P.seed||q.cx!==P.cx||q.cy!==P.cy;P=q;glide=null;if(mv)keyframe();
+function restore(q){const re=q.aspect!==P.aspect||q.size!==P.size,rb=q.blockP!==P.blockP;if(q.zoom!==P.zoom)picDirty=true;const mv=q.zoom!==P.zoom||q.seed!==P.seed||q.cx!==P.cx||q.cy!==P.cy;P=q;glide=null;if(mv)keyframe();
   if(re&&rec){P.aspect=curFrame.a;P.size=curFrame.s}
   syncUI();if(re&&!rec)resize();else if(rb)sizeGrid();layout2();undoLabel()}
 $("calm").onclick=()=>{push();for(const k of ["swirl","push","burst","drip","pull","chaos"])P[k]=0;syncUI()};
@@ -459,7 +464,7 @@ $("rand").onclick=()=>{
   if(performance.now()-yT>=P.yHold*1000){ // each choice, a color or none, is held at least this long
     yT=performance.now();P.yOn=Math.random()*100<P.yP?1:0;
     if($("randCol").checked&&P.yOn)P.yi=(P.yi+1+Math.floor(Math.random()*(YK.length-1)))%YK.length}
-  newMouth();syncUI();sizeGrid();layout2();rollPhoto();if(!still&&mot.mf)rollClip();keyframe();
+  newMouth();rollZoom();syncUI();sizeGrid();layout2();rollPhoto();if(!still&&mot.mf)rollClip();keyframe();
 };
 
 /* ---------- collage layout ---------- */
@@ -474,10 +479,18 @@ function layout2(){
     const x=wide?(side<.5?.1:.9):along,y=wide?along:(side<.5?.12:.88);
     if(i%2===0||P.yOn)panels.push({r:[x,y,w,h],a:[a,i%2===0?3:4,0,0]})}
   for(let i=0;i<P.clean;i++){const r=rng(P.seed*53+i*613+9),a=ang(r),s=.2+r()*.26,k=.5+r()*1.3;
-    panels.push({r:[.12+r()*.76,.14+r()*.72,s*k,s/Math.sqrt(k)],a:[a,i%2===0?1:2,(r()-.5)*.24,(r()-.5)*.24]})}
+    panels.push({r:[.12+r()*.76,.14+r()*.72,s*k,s/Math.sqrt(k)],a:[a,i%2===0?1:2,(r()-.5)*.24,(r()-.5)*.24]});
+    if(r()*100>=P.tight){const q=panels[panels.length-1];q.whole=s*1.25;q.a[2]=10}} // a small print of the whole picture, not a window onto part of it
   voidPts=[];const m=Math.min(W,H),r=rng(P.seed*7+3);voidR=P.void?P.vsize/100*m*.5:0;
   if(P.void){const n=7+Math.floor(r()*4);for(let i=0;i<n;i++){const t=(i+(r()-.5)*.7)/n*Math.PI*2,q=voidR*(.55+r()*.75);
     voidPts.push([P.cx/100+Math.cos(t)*q*1.15/W,P.cy/100+Math.sin(t)*q/H])}}
+  // on most layouts one shape lies partly over the void, which sets it back in depth
+  {const o=rng(P.seed*17+41);if(P.void&&panels.length&&o()*100<P.overP){const cl=panels.filter(q=>q.a[1]<2.5),fl=panels.filter(q=>q.a[1]>2.5),q=!cl.length||(fl.length&&o()<.35)?fl[Math.floor(o()*fl.length)]:cl[Math.floor(o()*cl.length)];
+    const v=voidR/m,tx=.5-P.cx/100,ty=.5-P.cy/100,t=Math.atan2(ty*H,tx*W)+(o()-.5)*1.9,d=voidR*(.75+o()*.35); // on the side that faces the middle, so it stays in view
+    q.r[0]=clamp(P.cx/100+Math.cos(t)*d/W,.08,.92);q.r[1]=clamp(P.cy/100+Math.sin(t)*d/H,.08,.92);
+    if(q.a[1]>2.5){q.a[1]+=2;q.r[2]=v*(o()<.5?.25+o()*.3:1.1+o()*.9);q.r[3]=v*(q.r[2]<v*.6?1.1+o()*.8:.25+o()*.35)}
+    else{const z=v*(.75+o()*.5);if(q.whole)q.whole=z;else{const g=z/Math.sqrt(q.r[2]*q.r[3]);q.r[2]*=g;q.r[3]*=g}}
+    panels.splice(panels.indexOf(q),1);panels.push(q)}}
   layDirty=true;markT=0;
 }
 let layDirty=false;
@@ -715,7 +728,10 @@ function upload(it){
   try{gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,e)}catch(x){return false}
   it.up=true;return true;
 }
-function cropSc(it){const d=dims(it),a=d[0]/d[1],b=W/H;return a>b?[b/a,1]:[1,a/b]}
+// how much of the picture the frame spans. Clips and the camera fill it; photos follow the zoom, where 100% means the whole photo just fits
+function cropSc(it){const d=dims(it),a=d[0]/d[1],b=W/H,c=a>b?[b/a,1]:[1,a/b];if(it.kind!=="photo"||P.aspect==="orig"&&P.zoom===100)return c;
+  const f=Math.min(c[0],c[1]),z=100/P.zoom/f*Math.min(1,Math.pow(f/.55,.5));return[c[0]*z,c[1]*z]} // a photo that would leave most of the frame empty comes in a little closer
+function rollZoom(){P.zoom=Math.round(Math.random()*100<P.tight?140+Math.random()*100:84+Math.random()*18);picDirty=true;inputs.zoom.inp.value=P.zoom;inputs.zoom.show()}
 function crop(it,out){run(PR.copy,out,{t:it.t,sc:cropSc(it)})}
 
 /* ---------- sample motion clip: moon and rocket on the move ---------- */
@@ -742,7 +758,7 @@ for(const n of ["pointerup","pointercancel"])view.addEventListener(n,()=>{br.on=
 
 /* ---------- one mosh step ---------- */
 let tick=0,idle=0,rolling=0;
-function panelU(){const r=new Float32Array(32),a=new Float32Array(32),v=new Float32Array(24);panels.forEach((p,i)=>{r.set(p.r,i*4);a.set(p.a,i*4)});voidPts.forEach((p,i)=>v.set(p,i*2));return{uPR:r,uPA:a,uPN:panels.length,uVoid:v,uVN:voidPts.length}}
+function panelU(){const r=new Float32Array(32),a=new Float32Array(32),v=new Float32Array(24);panels.forEach((p,i)=>{if(p.whole){const d=dims(p.a[1]===2?mot:pic),k=Math.sqrt(clamp(d[0]/d[1],.3,3.3));p.r[2]=p.whole*k;p.r[3]=p.whole/k}r.set(p.r,i*4);a.set(p.a,i*4)});voidPts.forEach((p,i)=>v.set(p,i*2));return{uPR:r,uPA:a,uPN:panels.length,uVoid:v,uVN:voidPts.length}}
 function step(){
   slideVoid(performance.now());tick++;const h=tick%4096,block=1<<P.blockP;
   if(upload(pic)||picDirty){crop(pic,B.pic);picDirty=false}
@@ -948,6 +964,40 @@ function newScratch(now){
   const z=Math.random(),k=Math.random(); // mostly small, now and then huge
   return{x:.02+Math.random()*.96,y:.02+Math.random()*.96,a:Math.random()*Math.PI*2,size:z<.45?14+Math.random()*34:z<.82?55+Math.random()*95:180+Math.random()*300,
     kind:k<.34?"hatch":k<.5?"cross":k<.68?"loops":k<.84?"slash":"knot",seed:Math.random()*1e9|0,t:now,life:350+Math.pow(Math.random(),1.6)*3600,num:Math.random()<.65,w:1.5+Math.random()*2.3}}
+/* ---------- tracing: a hand draws around something in the photo, or just draws a shape ---------- */
+const TR={pts:null,t:0,at:0,cv:document.createElement("canvas")};
+// outlines in the photo, as lists of points from 0 to 1 across it: split it into light and dark at a few levels and walk round each area
+function outlines(it){const d=dims(it),n=150,w=Math.max(8,Math.round(d[0]>d[1]?n:n*d[0]/d[1])),h=Math.max(8,Math.round(d[0]>d[1]?n*d[1]/d[0]:n));TR.cv.width=w;TR.cv.height=h;
+  const c=TR.cv.getContext("2d",{willReadFrequently:true});c.filter="blur(1.6px)";c.drawImage(it.el,0,0,w,h);const px=c.getImageData(0,0,w,h).data,L=new Float32Array(w*h);for(let i=0;i<w*h;i++)L[i]=px[i*4]*.35+px[i*4+1]*.5+px[i*4+2]*.15;
+  const so=Float32Array.from(L).sort(),out=[],D=[[1,0],[1,1],[0,1],[-1,1],[-1,0],[-1,-1],[0,-1],[1,-1]];
+  for(const lv of [.25,.42,.6,.78]){const T=so[Math.floor(so.length*lv)],on=(x,y)=>x>0&&y>0&&x<w-1&&y<h-1&&L[y*w+x]>T,seen=new Uint8Array(w*h);
+    for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++)if(on(x,y)&&!on(x-1,y)&&!seen[y*w+x]){const p=[];let X=x,Y=y,dir=6,k=0;
+      do{seen[Y*w+X]=1;p.push([X,Y]);let f=false;for(let i=0;i<8;i++){const q=(dir+6+i)%8;if(on(X+D[q][0],Y+D[q][1])){X+=D[q][0];Y+=D[q][1];dir=q;f=true;break}}if(!f)break}while((X!==x||Y!==y)&&++k<1500);
+      // leave out crumbs, and stretches that only follow the photo's own edge
+      let best=[],run=[];for(const q of p.concat(p.slice(0,1))){if(q[0]<3||q[1]<3||q[0]>w-4||q[1]>h-4){if(run.length>best.length)best=run;run=[]}else run.push(q)}if(run.length>best.length)best=run;
+      if(best.length>55){const xs=best.map(q=>q[0]),ys=best.map(q=>q[1]),W2=Math.max(...xs)-Math.min(...xs),H2=Math.max(...ys)-Math.min(...ys);if(W2>12&&H2>12){
+        // how crisp the edge is along the way, so it goes round things and not round shading
+        let e=0,lo=0;for(const q of best){const i=q[1]*w+q[0],v=Math.hypot(L[i+2]-L[i-2],L[i+2*w]-L[i-2*w]);e+=v;lo+=v<14}
+        if(lo/best.length<.45){const o=best.map(q=>[(q[0]+.5)/w,(q[1]+.5)/h]);o.score=e/best.length*Math.sqrt(best.length);out.push(o)}}}}}
+  return out.sort((a,b)=>b.score-a.score)}
+function handShape(){const R=()=>Math.random()-.5,a=Math.random()*6.3,s=.08+Math.random()*.24,q=Math.random(),asp=.5+Math.random(),p=[],X=.2+Math.random()*.6,Y=.2+Math.random()*.6,add=(x,y)=>p.push([X+(x*Math.cos(a)-y*Math.sin(a))*s*H/W,Y+(x*Math.sin(a)+y*Math.cos(a))*s]);
+  if(q<.4){const n=66+Math.random()*50;for(let i=0;i<n;i++){const t=i/60*6.283,k=1+.05*Math.sin(t*1.7+a)-i*.0012;add(Math.cos(t)*k,Math.sin(t)*asp*k)}} // an oval that overruns its start
+  else{const n=q<.75?4:3,c=[];for(let i=0;i<=n;i++){const t=(i%n)/n*6.283+.785;c.push([Math.cos(t)*1.2+R()*.16,Math.sin(t)*asp*1.2+R()*.16])}for(let i=0;i<n;i++)for(let j=0;j<20;j++){const t=j/18;add(c[i][0]+(c[i+1][0]-c[i][0])*t,c[i][1]+(c[i+1][1]-c[i][1])*t)}}
+  return p}
+function newTrace(now){let p=null;if(Math.random()<.72)try{const o=outlines(pic);if(o.length){const c=o[Math.floor(Math.pow(Math.random(),1.4)*Math.min(6,o.length))],sc=cropSc(pic);
+      const st=Math.floor(Math.random()*c.length*.3),m=c.slice(st,st+Math.max(50,Math.floor(c.length*(.7+Math.random()*.3))));p=[];for(let i=0;i<m.length;i+=1){let X=0,Y=0,n=0;for(let j=-3;j<4;j++){const q=m[i+j];if(q){X+=q[0];Y+=q[1];n++}}p.push([(X/n-.5)/sc[0]+.5,(Y/n-.5)/sc[1]+.5])}}}catch(e){}
+  if(!p||p.filter(q=>q[0]>0&&q[0]<1&&q[1]>0&&q[1]<1).length<30)p=handShape();
+  let len=0;for(let i=1;i<p.length;i++)len+=Math.hypot((p[i][0]-p[i-1][0])*W/H,p[i][1]-p[i-1][1]);
+  // the hand hurries, slows and sometimes stops
+  const pace=[0];for(let i=1,v=1;i<p.length;i++){v+=(Math.random()-.5)*.5+(1-v)*.1;pace.push(pace[i-1]+1/clamp(v,.35,2.2)+(Math.random()<.02?6:0))}
+  TR.pts=p;TR.pace=pace;TR.t=now;TR.draw=900+Math.min(4200,len*1300);TR.life=TR.draw+500+Math.random()*1600;TR.seed=Math.random()*1e9|0;TR.w=4.5+Math.random()*4}
+const tracing=()=>P.trace&&TR.pts;
+function trace(x,w,h,u){const now=performance.now();if(TR.pts&&now-TR.t>TR.life+500){TR.pts=null;TR.at=now+300+Math.random()*3200}if(!TR.pts){if(now>=TR.at&&pic)newTrace(now);else return}
+  const p=TR.pts,age=now-TR.t,stop=Math.min(1,age/TR.draw)*TR.pace[p.length-1],g=rng(TR.seed),fade=1-clamp((age-TR.life)/500,0,1);let ox=0,oy=0;
+  x.save();x.strokeStyle="#f0f";x.lineCap=x.lineJoin="round";let px=0,py=0;
+  for(let i=0;i<p.length&&TR.pace[i]<=stop;i++){ox=ox*.9+(g()-.5)*1.5;oy=oy*.9+(g()-.5)*1.5;const X=p[i][0]*w+ox*u,Y=p[i][1]*h+oy*u,wd=TR.w*(.65+.35*Math.sin(i*.11+TR.seed)+g()*.25)*u;
+    if(i){x.globalAlpha=fade*(.8+g()*.2);x.lineWidth=Math.max(1.2*u,wd);x.beginPath();x.moveTo(px,py);x.lineTo(X,Y);x.stroke()}px=X;py=Y}
+  x.restore()}
 function scratches(x,w,h,k,u,all){const now=performance.now(),want=P.scrN;for(let i=SCR.length;i--;)if(now-SCR[i].t>SCR[i].life)SCR.splice(i,1);if(SCR.length>want)SCR.length=want;
   if(all.length&&SCR.length<want&&now>=scrAt){SCR.push(newScratch(now));scrAt=now-Math.log(1-Math.random())*2600/want} // with gaps, so the page is often bare
   x.save();if(P.rulers){x.beginPath();x.rect(28*u,22*u,w,h);x.clip()}x.strokeStyle=x.fillStyle="#f0f";x.lineCap=x.lineJoin="round";x.textBaseline="middle";x.textAlign="center";
@@ -988,6 +1038,7 @@ function drawMarks(w,h){
     }
     if(P.vlines)scratches(x,w,h,k,u,st.all);
   }
+  if(P.trace)trace(x,w,h,S*w/W);
   if(P.card&&cardUp)drawCard(x,w,h,S*w/W,vecStats());
   gl.bindTexture(gl.TEXTURE_2D,mkT);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);
   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,mk);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);
@@ -1004,7 +1055,7 @@ function frame(now){
   if(!n&&!layDirty)return;
   while(n-->0)step();
   layDirty=false;
-  if(now-markT>(P.card&&cardUp?40:120)){readVec();drawMarks(W,H);markT=now}
+  if(now-markT>((P.card&&cardUp)||tracing()?40:120)){readVec();drawMarks(W,H);markT=now}
   if(now-sleepT>2000){sleepUnused();sleepT=now}
   show();
 }
@@ -1059,7 +1110,7 @@ const autoSay=()=>{const t=60/$("bpm").value*$("autoN").value;$("autoMsg").textC
 for(const i of ["autoBg","autoN","bpm"])$(i).addEventListener("input",()=>{autoLast=performance.now();autoSay()});
 function nextPhoto(){if(pool.length){rollPhoto();return}const o=items.filter(i=>i.kind==="photo"&&i!==pic);if(o.length)setPic(o[Math.floor(Math.random()*o.length)])}
 function autoTick(now){if(!$("autoBg").checked||!tv.paused){autoLast=now;return}const iv=60000/$("bpm").value*$("autoN").value;if(!autoLast)autoLast=now;
-  if(now-autoLast>=iv){autoLast=now-autoLast>iv*2?now:autoLast+iv;acc=Math.max(acc,1);if($("autoDo").value==="photo"){rollCard();nextPhoto()}else $("rand").click()}}
+  if(now-autoLast>=iv){autoLast=now-autoLast>iv*2?now:autoLast+iv;acc=Math.max(acc,1);if($("autoDo").value==="photo"){rollCard();rollZoom();nextPhoto()}else $("rand").click()}}
 function kickTick(){
   const it=soundItem(),from=[];if(A.el&&!A.el.paused)from.push("the audio loop");if(vidAudible())from.push(it.name);if(micLive())from.push("your mic");
   const m=(!A.ready||!from.length?"Not listening yet. Play a loop, a video with sound, or turn on the camera mic.":"Listening to "+from.join(" and ")+". "+A.count2+(A.count2===1?" kick heard.":" kicks heard."))+($("kickDo").value?"":"");
