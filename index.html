@@ -15,6 +15,7 @@ body{background:var(--bg);color:var(--ink);font:13px/1.4 "Martian Mono",ui-monos
 #panel{width:340px;flex:none;background:var(--panel);border-right:1.5px solid var(--line);overflow-y:auto;padding:0 16px 48px}
 #stage{flex:1;display:flex;flex-direction:column;gap:16px;align-items:center;justify-content:center;padding:20px;position:relative}
 #view{touch-action:none;cursor:crosshair;background:#101213;display:block}
+#stage:fullscreen{background:#000;padding:0;gap:0}#stage:fullscreen #take{display:none!important}#stage:fullscreen #view{display:block!important;visibility:visible!important}#stage.idle:fullscreen #view{cursor:none}
 #view.rec{box-shadow:0 0 0 4px var(--red)}
 h1{font-size:22px;font-weight:800;line-height:1;letter-spacing:-.03em;margin:0 -16px 14px;padding:16px;background:var(--red);color:#101213;display:flex;justify-content:space-between;align-items:center}
 h1 i{width:26px;height:14px;background:var(--yel);transform:rotate(-15deg)}
@@ -84,6 +85,7 @@ input[type=color]{width:100%;height:32px;padding:0;border:1.5px solid var(--line
 <body>
 <div id="panel">
   <h1>Datamosher <i></i></h1>
+  <button id="fullBtn" style="width:100%;margin-bottom:10px" title="Key: F">Full screen picture</button>
   <label id="drop" class="btn" for="file" tabindex="0">Drop photos or videos, or tap to add</label>
   <input id="file" type="file" accept="image/*,video/*,.mov,.mp4,.m4v,.webm" multiple hidden>
   <div class="row" id="folderRow"><button id="folderBtn">Choose folder</button><button id="shuffle" disabled>Shuffle</button></div>
@@ -109,7 +111,7 @@ input[type=color]{width:100%;height:32px;padding:0;border:1.5px solid var(--line
   <div class="hits">
     <button id="hKey" title="Key: K">Fresh picture</button><button id="hCut" title="Key: C">Cut motion</button><button id="hBloom" title="Key: B">Bloom hit</button>
   </div>
-  <p class="hint">Keys: K, C, B. R randomizes. Drag on the image to smear by hand.</p>
+  <p class="hint">Keys: K, C, B. R randomizes, F is full screen. Drag on the image to smear by hand.</p>
 
   <h2>02 / Randomize</h2>
   <div class="sl"><div class="top"><span>Random amount</span><span class="val" id="amtVal">60%</span></div><input type="range" id="amt" min="5" max="100" step="5" value="60" aria-label="Random amount"></div>
@@ -325,7 +327,7 @@ float edge(vec2 p){float d=1e18,g=1.;int j=uVN-1;for(int i=0;i<uVN;i++){vec2 a=u
 vec2 slab(vec2 p){vec2 C=res*vec2(.6,1.3),E=(p-C)/(1.-uSl);E+=C-p;float bt=2.,sh=0.;int j=uVN-1;
   for(int i=0;i<uVN;i++){vec2 a=uVoid[j]*res,b=uVoid[i]*res,d=b-a,w=a-p;j=i;float k=E.x*d.y-E.y*d.x;if(abs(k)<1e-6)continue;
     float t=(w.x*d.y-w.y*d.x)/k,s=(w.x*E.y-w.y*E.x)/k;if(t<0.||t>1.||s<0.||s>1.||t>=bt)continue;bt=t;vec2 n=normalize(vec2(d.y,-d.x));if(dot(n,E)>0.)n=-n;sh=.5+.5*dot(n,normalize(vec2(-.75,.35)));}
-  return bt>1.?vec2(0):vec2(1.,(.045+.27*sh)*(1.-.45*bt));}
+  return bt>1.?vec2(0):vec2(1.,sh);}
 uniform sampler2D rp,rm;uniform vec2 uMV[28];uniform vec4 uMO[4];uniform vec4 uMS;uniform int uMN;uniform float uMA;
 bool inMouth(int m,vec2 p){bool c=false;int j=6;for(int i=0;i<7;i++){vec2 a=uMV[m*7+i],b=uMV[m*7+j];if((a.y>p.y)!=(b.y>p.y)&&p.x<(b.x-a.x)*(p.y-a.y)/(b.y-a.y)+a.x)c=!c;j=i;}return c;}
 vec3 pr(vec3 c,vec2 p,float gr){
@@ -344,8 +346,8 @@ void main(){
   vec4 c=texelFetch(st,ivec2(clamp(p,vec2(0),res-1.)),0);
   vec3 q=c.a>.9?pr(c.rgb,u,gBg):c.a>.5?R:c.a>.2?Y:B;
   if(uVN>0&&uSl>0.){float mr=min(res.x,res.y),f=edge(p);
-    if(f<0.)q=mix(B,W,.012+.02*(1.-u.y)+.2*(1.-smoothstep(0.,mr*.0035,-f))); // a little light on the face and a worn bright edge
-    else{vec2 sl=slab(p);if(sl.x>0.)q=mix(B,W,sl.y);
+    if(f<0.)q=B;
+    else{vec2 sl=slab(p);if(sl.x>0.)q=B*(.5+sl.y)+W*.045*sl.y; // the same black, only turned to or from the light
       else{vec2 C=res*vec2(.6,1.3);q*=1.-.62*(1.-smoothstep(-mr*.02,mr*.055,edge(C+(p-vec2(mr*.028,mr*.05)*(uSl/.2)-C)/(1.-uSl))));}}} // soft shadow of its back
   for(int i=0;i<uPN;i++){float kd=uPA[i].y;if(!inPanel(i,p,res))continue;
     if(kd>4.5)q=kd<5.5?R:Y;
@@ -353,8 +355,9 @@ void main(){
       for(int y=0;y<3;y++)for(int x=0;x<3;x++){vec2 g=l+(vec2(x,y)-1.)/3./h;k+=kd<1.5?texture(rp,g).rgb:texture(rm,g).rgb;}q=pr(k/9.,u,gBg);}
     else if(kd<2.5){vec2 s=clamp(u+uPA[i].zw,0.,1.);q=kd<1.5?pr(texture(pic,s).rgb,u,gBg):pr(texture(cur,s).rgb,u,gBg);}}
   vec4 m=texture(mk,u);vec3 mc=m.rgb/max(m.a,.001);
-  if(m.a>.02&&min(mc.r,mc.b)>.15&&abs(mc.r-mc.b)<.12&&mc.g<.35*mc.r){ // pencil: catches on the tooth of the paper, light on dark and dark on light
-    float t=h1(vec3(floor(p*outRes/res/max(1.,outRes.x/res.x)),5.))*.6+h1(vec3(floor(p/2.),9.))*.4;m.a*=smoothstep(.12,.55,t+m.a*.35);float gl=0.;for(int y=-2;y<3;y++)for(int x=-2;x<3;x++){vec4 g=texelFetch(st,ivec2(clamp(p+vec2(x,y)*17.,vec2(0),res-1.)),0);gl+=g.a<.1?0.:g.a>.9?clamp((lum(g.rgb)-.5)*con+.5+bri,0.,1.):lum(g.a>.5?R:Y);}
+  bool cy=m.a>.02&&min(mc.g,mc.b)>.15&&abs(mc.g-mc.b)<.12&&mc.r<.35*mc.g;
+  if(cy||(m.a>.02&&min(mc.r,mc.b)>.15&&abs(mc.r-mc.b)<.12&&mc.g<.35*mc.r)){ // pencil: catches on the tooth of the paper, light on dark and dark on light
+    float t=h1(vec3(floor(p*outRes/res/max(1.,outRes.x/res.x)),5.))*.6+h1(vec3(floor(p/2.),9.))*.4;if(!cy)m.a*=smoothstep(.05,.45,t+m.a*.35);float gl=0.;for(int y=-2;y<3;y++)for(int x=-2;x<3;x++){vec4 g=texelFetch(st,ivec2(clamp(p+vec2(x,y)*17.,vec2(0),res-1.)),0);gl+=g.a<.1?0.:g.a>.9?clamp((lum(g.rgb)-.5)*con+.5+bri,0.,1.):lum(g.a>.5?R:Y);}
     mc=mix(vec3(.93,.9,.84),vec3(.13,.13,.15),smoothstep(10.6,12.4,gl));}
   q=mix(q,mc,m.a);
   // the card gets no moving grain: paper holds still
@@ -570,8 +573,13 @@ function sizeGrid(){
 function fit(){
   // full size: as large as the live screen, always whole, with its buttons in reach below
   const bt=$("take"),bv=$("takeVid");if(bt.classList.contains("big")){const sg=$("stage"),pd=innerWidth<=760?16:40,vw=bv.videoWidth||W,vh=bv.videoHeight||H,z=Math.min((sg.clientWidth-pd)/vw,(sg.clientHeight-pd-$("takeBar").offsetHeight-16)/vh);bv.style.width=Math.floor(vw*z)+"px";bv.style.height=Math.floor(vh*z)+"px"}else bv.style.width=bv.style.height="";
-  const st=$("stage"),p=innerWidth<=760?16:40,tk=$("take"),used=tk.hidden||tk.classList.contains("big")?0:tk.offsetHeight+16,k=Math.min((st.clientWidth-p)/W,(st.clientHeight-p-used)/H);view.style.width=Math.max(40,Math.floor(W*k))+"px";view.style.height=Math.max(40,Math.floor(H*k))+"px"}
+  const st=$("stage"),fs=document.fullscreenElement===st,p=fs?0:innerWidth<=760?16:40,tk=$("take"),used=fs||tk.hidden||tk.classList.contains("big")?0:tk.offsetHeight+16,k=Math.min((st.clientWidth-p)/W,(st.clientHeight-p-used)/H);view.style.width=Math.max(40,Math.floor(W*k))+"px";view.style.height=Math.max(40,Math.floor(H*k))+"px"}
 addEventListener("resize",fit);
+// just the picture, as large as the screen allows. Keys keep working, the pointer hides when it rests, and the screen stays awake
+let awake=null,idleT=0;const full=()=>{const st=$("stage");if(document.fullscreenElement)document.exitFullscreen();else st.requestFullscreen().catch(()=>say("The browser blocked full screen."))};
+if(!document.fullscreenEnabled)$("fullBtn").style.display="none";$("fullBtn").onclick=()=>{$("fullBtn").blur();full()};
+document.addEventListener("fullscreenchange",()=>{fit();const on=!!document.fullscreenElement;if(on&&navigator.wakeLock)navigator.wakeLock.request("screen").then(l=>{awake=l},()=>{});else if(awake){awake.release().catch(()=>{});awake=null}});
+$("stage").addEventListener("pointermove",()=>{const st=$("stage");st.classList.remove("idle");clearTimeout(idleT);idleT=setTimeout(()=>st.classList.add("idle"),1800)});
 new ResizeObserver(fit).observe($("stage"));
 
 /* ---------- media bin ---------- */
@@ -747,7 +755,7 @@ function keyframe(){wantKey=true}
 $("hKey").onclick=keyframe;
 $("hBloom").onclick=()=>{bloomGrab=true};
 $("hCut").onclick=()=>{if(!still&&mot.mf&&MF.pool.length>1){rollClip();return}const pool=items.filter(i=>i.kind!=="photo"),i=still?-1:pool.indexOf(mot);if(!pool.length){say("Add a video or use the camera to have motion to cut to.");return}setMot(pool[(i+1)%pool.length])};
-addEventListener("keydown",e=>{if(e.metaKey||e.ctrlKey||e.altKey||e.repeat||(/SELECT|TEXTAREA/.test(e.target.tagName)||e.target.type==="text"))return;const b={k:"hKey",c:"hCut",b:"hBloom",r:"rand"}[e.key.toLowerCase()];if(e.key.toLowerCase()==="g"&&take&&!rec){grab();return}if(b)$(b).click()});
+addEventListener("keydown",e=>{if(e.metaKey||e.ctrlKey||e.altKey||e.repeat||(/SELECT|TEXTAREA/.test(e.target.tagName)||e.target.type==="text"))return;if(e.key.toLowerCase()==="f"&&document.fullscreenEnabled){full();return}const b={k:"hKey",c:"hCut",b:"hBloom",r:"rand"}[e.key.toLowerCase()];if(e.key.toLowerCase()==="g"&&take&&!rec){grab();return}if(b)$(b).click()});
 
 /* ---------- drag to smear ---------- */
 const br={on:false,x:0,y:0,dx:0,dy:0};
@@ -959,11 +967,14 @@ const mk=document.createElement("canvas"),mkT=tex(gl.LINEAR);let markT=0;
 const pad=(n,l)=>String(Math.max(0,Math.round(n))).padStart(l,"0");
 // pencil: a few marks at a time, each with its own size, angle, kind and lifetime. They land anywhere and carry
 // the live vector length of the nearest spot. Drawn in a key color that the last shader turns to graphite on light ground and white pencil on dark
-const SCR=[];let scrAt=0;
+const SCR=[],TN=document.createElement("canvas");
+// the handwriting font has one weight, so shave its edges to match the thin pencil
+function thinText(x,t,z){const W2=Math.ceil(z*t.length*.95+z),H2=Math.ceil(z*2.4),c=TN.getContext("2d");TN.width=W2;TN.height=H2;c.font=x.font;c.textAlign="center";c.textBaseline="middle";c.fillStyle="#f0f";c.lineJoin="round";c.fillText(t,W2/2,H2/2);
+  c.globalCompositeOperation="destination-out";c.lineWidth=z*.034;c.strokeText(t,W2/2,H2/2);x.drawImage(TN,-W2/2,-H2/2)}let scrAt=0;
 function newScratch(now){
   const z=Math.random(),k=Math.random(); // mostly small, now and then huge
   return{x:.02+Math.random()*.96,y:.02+Math.random()*.96,a:Math.random()*Math.PI*2,size:z<.45?14+Math.random()*34:z<.82?55+Math.random()*95:180+Math.random()*300,
-    kind:k<.34?"hatch":k<.5?"cross":k<.68?"loops":k<.84?"slash":"knot",seed:Math.random()*1e9|0,t:now,life:350+Math.pow(Math.random(),1.6)*3600,num:Math.random()<.65,w:1.5+Math.random()*2.3}}
+    kind:k<.34?"hatch":k<.5?"cross":k<.68?"loops":k<.84?"slash":"knot",seed:Math.random()*1e9|0,t:now,life:350+Math.pow(Math.random(),1.6)*3600,num:Math.random()<.65,w:.85+Math.random()*1.15}}
 /* ---------- tracing: a hand draws around something in the photo, or just draws a shape ---------- */
 const TR={pts:null,t:0,at:0,cv:document.createElement("canvas")};
 // outlines in the photo, as lists of points from 0 to 1 across it: split it into light and dark at a few levels and walk round each area
@@ -1000,7 +1011,7 @@ function trace(x,w,h,u){const now=performance.now();if(TR.pts&&now-TR.t>TR.life+
   x.restore()}
 function scratches(x,w,h,k,u,all){const now=performance.now(),want=P.scrN;for(let i=SCR.length;i--;)if(now-SCR[i].t>SCR[i].life)SCR.splice(i,1);if(SCR.length>want)SCR.length=want;
   if(all.length&&SCR.length<want&&now>=scrAt){SCR.push(newScratch(now));scrAt=now-Math.log(1-Math.random())*2600/want} // with gaps, so the page is often bare
-  x.save();if(P.rulers){x.beginPath();x.rect(28*u,22*u,w,h);x.clip()}x.strokeStyle=x.fillStyle="#f0f";x.lineCap=x.lineJoin="round";x.textBaseline="middle";x.textAlign="center";
+  x.save();if(P.rulers){x.beginPath();x.rect(82*u,64*u,w,h);x.clip()}x.strokeStyle=x.fillStyle="#f0f";x.lineCap=x.lineJoin="round";x.textBaseline="middle";x.textAlign="center";
   for(const q of SCR){const g=rng(q.seed),R=n=>(g()-.5)*n,sh=n=>(Math.random()-.5)*n*u,L=q.size*u,age=(now-q.t)/Math.min(260,q.life*.4),part=Math.min(1,.25+age); // drawn on, then it trembles
     x.save();x.translate(q.x*w+sh(3),q.y*h+sh(3));x.rotate(q.a+(Math.random()-.5)*.05);
     const j=Math.min(7,1.5+q.size*.02),line=(pts,al,wd)=>{const n=Math.max(2,Math.ceil(pts.length*part));x.globalAlpha=al;x.lineWidth=wd*q.w*u*(q.size>170?1.5:1);x.beginPath();x.moveTo(pts[0][0]+sh(j),pts[0][1]+sh(j));
@@ -1014,7 +1025,7 @@ function scratches(x,w,h,k,u,all){const now=performance.now(),want=P.scrN;for(le
     x.restore();
     if(q.num&&all.length){let v=all[0],d=1e9;for(const c of all){const e=Math.hypot(c.px/W-q.x,c.py/H-q.y);if(e<d){d=e;v=c}}
       const z=clamp(q.size*.24,24,84)*u,t=q.a+.5,e=[q.x*w+Math.cos(t)*(L*.5+z),q.y*h+Math.sin(t)*(L*.35+z)];if(e[0]<z||e[1]<z*1.5||e[0]>w-z||e[1]>h-z*1.5)continue;
-      x.globalAlpha=1;x.save();x.translate(e[0],e[1]);x.rotate((q.seed%3?-1:1)*Math.PI/2+((q.seed%100)/100-.5)*.16);x.font=z+'px "Card Hand",cursive';x.fillText(v.m.toFixed(1),0,0);x.restore()}}
+      x.globalAlpha=1;x.save();x.translate(e[0],e[1]);x.rotate((q.seed%3?-1:1)*Math.PI/2+((q.seed%100)/100-.5)*.16);x.font=z+'px "Card Hand",cursive';thinText(x,v.m.toFixed(1),z);x.restore()}}
   x.restore()}
 function drawMarks(w,h){
   if(mk.width!==w||mk.height!==h){mk.width=w;mk.height=h}
@@ -1024,17 +1035,20 @@ function drawMarks(w,h){
     const st=vecStats(),m=26*u;x.lineWidth=1.5*u;x.strokeStyle=x.fillStyle=ink;
     if(P.rulers){
     // ruler: one tick per 20 px, long tick per 100
-    x.beginPath();for(let i=0;i*20*u<w;i++){const X=i*20*u,l=(i%5?5:12)*u;x.moveTo(X,0);x.lineTo(X,l)}
-    for(let i=0;i*20*u<h;i++){const Y=i*20*u,l=(i%5?5:12)*u;x.moveTo(0,Y);x.lineTo(l,Y)}x.stroke();
-    f(9,400);x.textBaseline="top";for(let i=2;i*100*u<w-60*u;i+=2)x.fillText(pad(i*100*S,4),i*100*u+4*u,8*u);
+    x.strokeStyle=x.fillStyle="#0ff";const in0=16*u,sl0=34*u,tk=i=>(i%5?16:i%10?30:44)*u; // cyan is a key color: the last shader makes it contrast with whatever is under it
+    x.lineWidth=2.4*u;x.beginPath();for(let i=2;i*20*u<w-in0;i++){const X=i*20*u;x.moveTo(X,in0);x.lineTo(X,in0+tk(i))}
+    for(let i=2;i*20*u<h-in0;i++){const Y=i*20*u;x.moveTo(sl0,Y);x.lineTo(sl0+tk(i),Y)}x.stroke();
+    f(13);x.textBaseline="bottom";for(let i=2;i*100*u<w-70*u;i+=2)x.fillText(pad(i*100*S,4),i*100*u+6*u,in0+46*u);
     // stamped spec strip, standing on the lower left corner and reading upward, knocked out so it stays legible over anything
     const d=new Date(),stamp=pad(d.getFullYear(),4)+"."+pad(d.getMonth()+1,2)+"."+pad(d.getDate(),2);
     const t=[TYPES[P.type][0].toUpperCase(),"FR "+pad(tick%100000,5),"KEY "+pad(rolling,3),"BLK "+(1<<P.blockP),"VEC "+st.avg.toFixed(1).padStart(5,"0")];if(h>w*.9)t.push(stamp);
     let fs=12;f(fs);const wide=s=>x.measureText(s).width+18*u;let tw=t.reduce((s,q)=>s+wide(q),0);if(tw>h-2*m){fs*=(h-2*m)/tw;f(fs)}
     const bh=fs*u*2.1;let bx=0;x.save();x.translate(0,h);x.rotate(-Math.PI/2);x.textBaseline="middle";
-    t.forEach((s,i)=>{const q=x.measureText(s).width+18*u*fs/12;x.fillStyle=i===0?P.cRed:P.cBlk;x.fillRect(bx,0,q,bh);x.fillStyle=i===0?P.cBlk:ink;x.fillText(s,bx+9*u*fs/12,bh*.54);bx+=q});x.restore();
+    t.forEach((s,i)=>{const q=x.measureText(s).width+18*u*fs/12;x.fillStyle=i===0?P.cRed:P.cBlk;x.fillRect(bx,0,q,bh);x.fillStyle=i===0?P.cBlk:ink;
+      if(i)x.fillText(s,bx+9*u*fs/12,bh*.54);else{x.save();x.translate(bx+q-9*u*fs/12,0);x.scale(-1,1);x.fillText(s,0,bh*.54);x.restore()} // the mode reads as in a mirror
+      bx+=q});x.restore();
     // registration crosses
-    x.strokeStyle=ink;x.beginPath();for(const [X,Y] of [[w-m,m],[w-m,h-m]]){x.moveTo(X-9*u,Y);x.lineTo(X+9*u,Y);x.moveTo(X,Y-9*u);x.lineTo(X,Y+9*u)}x.stroke();
+    x.strokeStyle="#0ff";x.beginPath();for(const [X,Y] of [[w-m*1.6,h-m*1.6]]){x.moveTo(X-15*u,Y);x.lineTo(X+15*u,Y);x.moveTo(X,Y-15*u);x.lineTo(X,Y+15*u)}x.stroke();
     }
     if(P.vlines)scratches(x,w,h,k,u,st.all);
   }
