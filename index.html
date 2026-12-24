@@ -220,7 +220,7 @@ input[type=color]{width:100%;height:32px;padding:0;border:1.5px solid var(--line
   <div class="row"><button class="primary" id="rec">Record</button></div>
   <p class="hint" id="recMsg">Records exactly what you see, at the long side above.</p>
 
-  <h2>09 / Still</h2>
+  <h2>09 / Save a still</h2>
   <div class="row"><label for="expK">Size</label><select id="expK"><option value="1">1x</option><option value="2" selected>2x</option><option value="3">3x</option></select></div>
   <div class="row"><button id="stillDir" style="display:none">Choose image folder</button></div>
   <p class="hint" id="stillMsg" style="display:none">Grabbed images and saved PNGs go to your downloads until you choose a folder.</p>
@@ -427,7 +427,7 @@ const TYPES={
 const G={
  gVec:[["follow","Clip motion",0,500,5,"%",[40,320]],["hold","Repeat each motion",0,120,1," fr",[0,70]],["tail","Motion lingers",0,98,1,"%",[0,95]],["blockP","Block size",1,7,1," px",[3,5]],["speed","Mosh speed",4,60,1," /s"],["chaos","Vector chaos",0,100,1,"%",[0,16]],["ghost","Ghost of motion clip",0,100,1,"%",[0,40]],["heal","Blocks healing",0,20,0.1,"%",[0.1,2.5]],["auto","Fresh picture every",0,30,1," s"]],
  gForce:[["swirl","Swirl",-16,16,1,"%",[-16,16]],["push","Push",0,100,1,"%",[10,60]],["pang","Push angle",0,360,15,"°",[0,360]],["burst","Burst / implode",-100,100,1,"%",[-40,0]],["drip","Drip",0,100,1,"%",[20,80]]],
- gCol:[["flats","Flat color planes",0,4,1,"",[0,4]],["clean","Clean photo panels",0,4,1,"",[0,3]],["tilt","Chance of 15° tilt",0,100,5,"%"],["ink","Color where it moves",0,100,1,"%",[0,60]],["vsize","Black void size",35,100,1,"%",[35,100]],["overP","A shape partly over the void",0,100,5,"%"],["slab","Void slab thickness",0,45,1,"%"],["dragP","Void slides to its new spot",0,100,5,"%"],["pull","Void pull",-12,20,1,"%",[-12,20]],["scrN","Most pencil scratches at once",1,12,1,""],["cardP","Library card shows up",0,100,5,"%"],["cardS","Library card size",10,150,5,"%"]],
+ gCol:[["flats","Flat color planes",0,4,1,"",[0,4]],["clean","Clean photo panels",0,4,1,"",[0,3]],["tilt","Chance of 15° tilt",0,100,5,"%"],["ink","Color where it moves",0,100,1,"%",[0,60]],["vsize","Black void size",35,100,1,"%",[35,100]],["overP","A shape partly over the void",0,100,5,"%"],["slab","Void slab thickness",0,45,1,"%"],["dragP","Void slides to its new spot",0,100,5,"%"],["pull","Void pull",-12,20,1,"%",[-12,20]],["scrN","Most pencil scratches at once",0,12,1,""],["cardP","Library card shows up",0,100,5,"%"],["cardS","Library card size",10,150,5,"%"]],
  gMouth:[["mFade","Fade out after voice",0,5,0.05," s"],["mEvery","New random shape every",0,10,0.5," s"],["hat","Chance of showing the hat",0,100,5,"%"],["mShape","Cutout shape",1,60,1,""],["mSize","Cutout size",100,300,1,"%",[110,220]],["mX","Shift X",-50,50,1,"%",[-30,30]],["mY","Shift Y",-50,50,1,"%",[-30,30]]],
  gInk:[["yP","Changing color shows up",0,100,5,"%"],["yHold","Stay on one color for",0,60,0.5," s"]],
  gPrint:[["zoom","Photo zoom",60,260,1,"%"],["tight","Chance of a tight crop",0,100,5,"%"],["con","Contrast",40,300,5,"%",[100,200]],["bri","Brightness",-50,50,1,"%",[-10,15]],["gBg","Background grain",0,100,1,"%"],["grain","Mouth grain",0,100,1,"%",[20,60]]]
@@ -540,10 +540,10 @@ let cardUp=false;
 function rollCard(){cardUp=Math.random()*100<P.cardP;markT=0}
 // the void lands anywhere, edges included, and only now and then in the middle
 function placeVoid(){let x,y;do{x=5+Math.random()*90;y=5+Math.random()*90}while(Math.abs(x-50)<20&&Math.abs(y-50)<20&&Math.random()<.8);x=Math.round(x);y=Math.round(y);
-  if(P.void&&Math.random()*100<P.dragP)glide={x:P.cx,y:P.cy,tx:x,ty:y,t:performance.now(),d:700+Math.random()*700};else{glide=null;P.cx=x;P.cy=y}}
-// on a few rolls it slides there in one smooth pull instead of dropping into place
+  if(P.void&&Math.random()*100<P.dragP)glide={x:P.cx,y:P.cy,tx:x,ty:y,t:performance.now(),d:1100+Math.random()*900};else{glide=null;P.cx=x;P.cy=y}}
+// on a few rolls it slides there instead of dropping into place. Its speed follows an ellipse: a slow start, a rush through the middle, a slow landing
 let glide=null;
-function slideVoid(now){if(!glide)return;const g=glide,q=Math.min(1,Math.max(0,(now-g.t)/g.d)),e=q*q*(3-2*q);P.cx=g.x+(g.tx-g.x)*e;P.cy=g.y+(g.ty-g.y)*e;if(q===1)glide=null;layout2()}
+function slideVoid(now){if(!glide)return;const g=glide,q=Math.min(1,Math.max(0,(now-g.t)/g.d)),e=q<.5?(1-Math.sqrt(1-4*q*q))/2:(1+Math.sqrt(1-(2-2*q)**2))/2;P.cx=g.x+(g.tx-g.x)*e;P.cy=g.y+(g.ty-g.y)*e;if(q===1)glide=null;layout2()}
 $("layBtn").onclick=()=>{push();if(!P.flats&&!P.clean){P.flats=1+Math.floor(Math.random()*3);P.clean=1+Math.floor(Math.random()*2)}P.seed=1+Math.floor(Math.random()*1e6);placeVoid();syncUI();layout2();keyframe()};
 
 /* ---------- GL helpers ---------- */
@@ -644,7 +644,7 @@ function keepLast(o){const d=dims(o);if(o.kind==="camera"||!d[0]||!d[1])return;c
   try{b.el.width=Math.round(d[0]*k);b.el.height=Math.round(d[1]*k);b.el.getContext("2d").drawImage(o.el,0,0,b.el.width,b.el.height)}catch(e){BK.ok=false;return}b.stamp=-1;b.zoom=o.kind==="photo"?picZoom:100;BK.name=o.name;BK.folder=!!o.folder;BK.ok=true}
 let picZoom=100;
 const forgetLast=n=>{if(BK.name===n){BK.ok=BK.flip=false;picDirty=true;keyframe()}};
-function setPic(it){if(pic&&pic!==it)keepLast(pic);BK.flip=false;picZoom=P.zoom;pic=it;it.shownAt=performance.now();if(it.folder){recent.push(it.name);while(recent.length>Math.min(20,pool.length>>1))recent.shift()}if(still)mot=it;it.stamp=-1;picDirty=true;wake(it);applyVidSound();if(P.aspect==="orig"&&!rec)resize();else keyframe();paintBins()}
+function setPic(it){if(pic&&pic!==it)keepLast(pic);BK.flip=false;picZoom=P.zoom;pic=it;it.shownAt=performance.now();if(it.folder){recent.push(it.name);while(recent.length>Math.min(20,pool.length>>1))recent.shift();countPhoto(it.name)}if(still)mot=it;it.stamp=-1;picDirty=true;wake(it);applyVidSound();if(P.aspect==="orig"&&!rec)resize();else keyframe();paintBins()}
 // changing the motion clip never refreshes the picture: that is the datamosh cut
 function setMot(it){still=false;mot=it;it.stamp=-1;primed=0;wake(it);applyVidSound();paintBins()}
 function wake(it){if(it.el.tagName==="VIDEO"&&playing){const p=it.el.play();if(p&&p.catch)p.catch(()=>{})}}
@@ -677,8 +677,8 @@ $("rm").onclick=()=>{if(items.length<2)return;
   const x=pic;items=items.filter(i=>i!==x);if(x.folder)skipPhoto(x.name);
   if(x.kind==="camera")stopCam();if(x.el.tagName==="VIDEO"){letGo(x.el)}gl.deleteTexture(x.t);
   const was=mot===x;setPic(items[0]);forgetLast(x.name);if(was&&!still)setStill();say("Removed "+x.name+".")};
-/* random pictures from a chosen folder: a shuffled deck, so nothing repeats until every photo has been dealt */
-const DEAL=6;let deck=[],pool=[],dealing=false,folderName="";
+/* random pictures from a chosen folder: always one of those shown least, so nothing repeats until every photo has been up */
+const DEAL=6;let pool=[],dealing=false,folderName="";
 let dirH=null;const isPhoto=n=>!n.startsWith(".")&&/\.(heic|heif|jpe?g|png|webp|gif|avif)$/i.test(n);
 if(!window.showDirectoryPicker&&!("webkitdirectory" in $("folder")))$("folderRow").style.display=$("folderMsg").style.display="none";
 $("folderBtn").onclick=async()=>{
@@ -698,17 +698,17 @@ async function pick(all,depth,size){const top=all.filter(e=>!depth(e)),deep=all.
 async function gather(h){const at=new Map(),all=await listDir(h,isPhoto,at);return pick(all,e=>at.get(e),async e=>(await e.getFile()).size)}
 function folderSay(lead){$("folderMsg").textContent=lead+(FD.twins?" Skipped "+FD.twins+(FD.twins===1?" duplicate.":" duplicates."):"");$("subRow").style.display=FD.inside?"":"none";$("subTxt").textContent="Include "+FD.inside+(FD.inside===1?" photo":" photos")+" from folders inside it";$("clearPh").disabled=!pool.length&&!items.some(i=>i.folder)}
 $("subDirs").addEventListener("change",async()=>{if(!dirH){folderSay("Choose the folder again to change this.");return}useDir(dirH,true)});
-// fresh: a newly picked folder deals photos at once; otherwise the row stays and only the deck grows
+// fresh: a newly picked folder deals photos at once; otherwise the row stays and only the pool grows
 async function useDir(h,fresh){
   $("folderMsg").textContent="Reading folder.";let l=[];try{l=await gather(h)}catch(e){$("folderMsg").textContent="Couldn't open that folder. Your saved photos still work.";return}
   if(!l.length){$("folderMsg").textContent="No photos in that folder.";return}
-  if(fresh){skip.clear();saveSkip()}dirH=h;$("reBtn").style.display="none";setPool(l,h.name||"folder");
-  if(fresh){put("handle",h);await deal();poolSoon(h)}else{prune(pool);$("shuffle").disabled=false;folderSay("Connected to "+folderName+": "+pool.length+" photos.");readHand()}
+  if(fresh){skip.clear();saveSkip();small.clear()}dirH=h;$("reBtn").style.display="none";setPool(l,h.name||"folder");
+  if(fresh){put("handle",h);await deal();poolSoon(h)}else{prune(pool);$("shuffle").disabled=false;folderSay("Connected to "+folderName+": "+leftSay());fill();if(small.size<pool.length)poolSoon(h)}
 }
-// keep in step with the folder itself: photos you take out leave the row and the deck, new ones join the deck
+// keep in step with the folder itself: photos you take out leave the row and the pool, new ones join it
 const SK="datamosher.skip";let skip=new Set();try{skip=new Set(JSON.parse(localStorage.getItem(SK))||[])}catch(e){}
 const saveSkip=()=>{try{localStorage.setItem(SK,JSON.stringify([...skip]))}catch(e){}},wanted=l=>l.filter(e=>!skip.has(e.name));
-function skipPhoto(n){skip.add(n);saveSkip();pool=pool.filter(e=>e.name!==n);deck=deck.filter(e=>e.name!==n);if(hand){hand.got=hand.got.filter(g=>g[1]!==n);if(!hand.got.length){hand=null;if(pool.length)readHand()}}if(dirH||pool.length)poolSoon(dirH)}
+function skipPhoto(n){skip.add(n);saveSkip();pool=pool.filter(e=>e.name!==n);Q=Q.filter(g=>g[1]!==n);small.delete(n);fill();if(dirH||pool.length)poolSoon(dirH)}
 let listed="",scanning=false;const nameKey=l=>l.map(e=>e.name).sort().join("\n");
 function prune(l){const have=new Set(l.map(e=>e.name)),gone=items.filter(i=>i.folder&&!have.has(i.name));if(!gone.length)return 0;
   const left=items.filter(i=>!gone.includes(i));if(!left.some(i=>i.kind==="photo"))return 0;
@@ -717,16 +717,15 @@ function prune(l){const have=new Set(l.map(e=>e.name)),gone=items.filter(i=>i.fo
 async function rescan(){
   if(scanning||dealing||!ready||rec)return;scanning=true;
   try{if(dirH&&dirH.queryPermission&&pool.length&&pool[0].getFile&&await dirH.queryPermission({mode:"read"})==="granted"){const l=await gather(dirH),k=nameKey(l);
-      if(k!==listed&&l.length){listed=k;pool=wanted(l);deck=[];prune(pool);if(BK.folder&&!pool.some(e=>e.name===BK.name))forgetLast(BK.name);if(hand&&hand.got.some(g=>!pool.some(e=>e.name===g[1]))||!hand)readHand();poolSoon(dirH);
+      if(k!==listed&&l.length){listed=k;pool=wanted(l);part=false;prune(pool);if(BK.folder&&!pool.some(e=>e.name===BK.name))forgetLast(BK.name);Q=Q.filter(g=>pool.some(e=>e.name===g[1]));fill();poolSoon(dirH);
         folderSay("Folder changed: "+pool.length+" photos in "+folderName+" now.")}}
     if(MF.dir&&MF.pool.length&&MF.pool[0].getFile&&await MF.dir.queryPermission({mode:"read"})==="granted"){const l=await listDir(MF.dir,isClip);if(l.length&&nameKey(l)!==MF.listed){MF.listed=nameKey(l);MF.pool=l;MF.deck=[];if(MF.next&&!l.some(e=>e.name===MF.next[1].name))readClip();mfSay("Folder changed: "+l.length+" clips in "+MF.name+" now.")}}
   }catch(e){}scanning=false}
 addEventListener("focus",rescan);document.addEventListener("visibilitychange",()=>{if(!document.hidden)rescan()});
-function setPool(l,name){listed=nameKey(l);l=wanted(l);pool=l;deck=[];hand=null;handJob++;folderName=name}
-// a new row if one is loaded; if not, the next photo of this row at once, so a pad never does nothing
-$("shuffle").onclick=()=>{if(hand)playHand();else if(items.some(i=>i.folder&&i!==pic)){rollPhoto();if(!dealing&&!reading)readHand()}else deal()};
-$("nextPh").onclick=()=>{if(pool.length)rollPhoto();else nextPhoto();if(pool.length&&!hand&&!dealing&&!reading)readHand()};
-$("clearPh").onclick=async()=>{pool=[];deck=[];hand=null;handJob++;dirH=null;listed="";recent.length=0;skip.clear();saveSkip();clearTimeout(poolT);BK.ok=BK.flip=false;FD.inside=FD.twins=0;$("subDirs").checked=false;del("handle");del("pool");
+function setPool(l,name){listed=nameKey(l);l=wanted(l);pool=l;part=false;Q=[];pend.clear();handJob++;folderName=name}
+$("shuffle").onclick=()=>{if(Q.length)playRow(DEAL);else if(items.some(i=>i.folder))rollPhoto();else deal()};
+$("nextPh").onclick=()=>nextPhoto();
+$("clearPh").onclick=async()=>{pool=[];Q=[];pend.clear();small.clear();shownN.clear();saveShown();part=false;handJob++;dirH=null;listed="";recent.length=0;skip.clear();saveSkip();clearTimeout(poolT);BK.ok=BK.flip=false;FD.inside=FD.twins=0;$("subDirs").checked=false;del("handle");del("pool");
   const gone=items.filter(i=>i.folder);items=items.filter(i=>!i.folder);if(!items.some(i=>i.kind==="photo")){const ph=JSON.parse(src("photos"));for(const n of ["coffee","moon","rocket"])addItem(await load(ph[n]),"Sample: "+n,"photo")}
   if(!items.includes(pic))setPic(items.find(i=>i.kind==="photo"));BK.ok=false;for(const i of gone){gl.deleteTexture(i.t);i.el.width=i.el.height=0}
   $("reBtn").style.display="none";$("shuffle").disabled=true;paintBins();folderSay("Cleared. Choose a folder to start again. Nothing was deleted from your computer.")};
@@ -734,46 +733,54 @@ $("folder").addEventListener("change",async e=>{
   const all=[...e.target.files].filter(f=>!f.name.startsWith("."));e.target.value="";if(!all.length)return;
   const ph=all.filter(f=>/^image\/(?!svg)/.test(f.type)||/\.(heic|heif|jpe?g|png|webp|gif|avif)$/i.test(f.name));
   if(!ph.length){$("folderMsg").textContent="No photos in that folder.";return}
-  skip.clear();saveSkip();dirH=null;$("reBtn").style.display="none";setPool(await pick(ph,f=>(f.webkitRelativePath||"").split("/").length-2>0?1:0,async f=>f.size),(ph[0].webkitRelativePath||"").split("/")[0]||"folder");put("handle",null);deal().then(()=>poolSoon(null));
+  skip.clear();saveSkip();small.clear();dirH=null;$("reBtn").style.display="none";setPool(await pick(ph,f=>(f.webkitRelativePath||"").split("/").length-2>0?1:0,async f=>f.size),(ph[0].webkitRelativePath||"").split("/")[0]||"folder");put("handle",null);deal().then(()=>poolSoon(null));
 });
 const recent=[];
-function draw(){if(!deck.length){deck=pool.slice();for(let i=deck.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[deck[i],deck[j]]=[deck[j],deck[i]]}const late=deck.filter(e=>recent.includes(e.name));if(late.length<deck.length)deck=late.concat(deck.filter(e=>!recent.includes(e.name)))}return deck.pop()}
-const openPhoto=async e=>{let f=e;if(e.getFile)try{f=await e.getFile()}catch(x){return null}const c=await decode(f);return c&&[c,f.name,f]};
+// how many times each photo has been up, kept across a refresh: the next one always comes from those shown least,
+// and only a photo that really made it to the screen counts
+const SN="datamosher.shown";let shownN=new Map(),part=false,snT=0;try{shownN=new Map(JSON.parse(localStorage.getItem(SN))||[])}catch(e){}
+const saveShown=()=>{clearTimeout(snT);snT=setTimeout(()=>{try{localStorage.setItem(SN,JSON.stringify([...shownN].slice(-6000)))}catch(e){}},300)},least=()=>pool.reduce((a,e)=>Math.min(a,shownN.get(e.name)||0),1e9);
+function countPhoto(n){if(!pool.length)return;shownN.set(n,Math.min((shownN.get(n)||0)+1,least()+1));const m=least();if(m>0&&m<1e9&&!part){for(const [k,v] of shownN)v>m?shownN.set(k,v-m):shownN.delete(k)}saveShown();if(!dealing&&!/^(Loading|Reading|Folder changed)/.test($("folderMsg").textContent)&&!part)folderSay(leftSay())}
+function leftSay(){const m=least(),n=pool.filter(e=>(shownN.get(e.name)||0)>m).length;return pool.length+" photos in "+folderName+". "+(n?n+" shown, "+(pool.length-n)+" to go before any repeat.":"Each one shows once before any repeat.")}
+function draw(){const row=new Set(items.filter(i=>i.folder&&!i.shownAt).map(i=>i.name)),q=new Set(Q.map(g=>g[1])),now=pic&&pic.folder?pic.name:"";let c=pool.filter(e=>!q.has(e.name)&&!pend.has(e.name)&&!row.has(e.name));if(!c.length)return null;
+  if(c.length>1)c=c.filter(e=>e.name!==now);const m=c.reduce((a,e)=>Math.min(a,shownN.get(e.name)||0),1e9),lo=least();if(m>lo&&!stuck&&[...pend].some(n=>(shownN.get(n)||0)<=lo))return null; // the last of this round are still on their way
+  c=c.filter(e=>(shownN.get(e.name)||0)===m);const f=c.filter(e=>!recent.includes(e.name));if(f.length)c=f;return c[Math.floor(Math.random()*c.length)]}
+// small copies of the folder's photos, so they open fast and the whole folder is there after a refresh
+const small=new Map(),shrinkKeep=(n,c)=>new Promise(r=>{if(small.has(n))return r();try{c.toBlob(b=>{if(b)small.set(n,new File([b],n,{type:b.type}));r()},"image/webp",.86)}catch(e){r()}});
+const openPhoto=async e=>{let f=e;if(small.has(e.name)){f=small.get(e.name);const c=await decode(f);if(c)return[c,e.name,f]}f=e;if(e.getFile)try{f=await e.getFile()}catch(x){return null}const c=await decode(f);return c&&[c,f.name,f]};
 const decode=f=>new Promise(r=>{const u=URL.createObjectURL(f),i=new Image(),end=x=>{URL.revokeObjectURL(u);r(x)};i.onload=()=>{let c=null;try{c=shrink(i)}catch(e){}end(c)};i.onerror=()=>end(null);i.src=u});
-// the next hand is read in the background, so Shuffle and Randomize can swap photos instantly
-let hand=null,handJob=0,reading=0;
-async function readHand(){reading++;try{await readHand1()}finally{reading--}}
-async function readHand1(){
-  const job=++handJob,got=[],seen=new Set(),want=Math.min(DEAL,pool.length);let bad=0,late=0,tries=0;hand=null;
-  // unreadable files (HEIC in some browsers) are skipped and another photo is dealt. Three load side by side, and one that hangs,
-  // as files still in the cloud can, is left for later instead of holding up the rest
-  const LATE={},one=async()=>{while(got.length<want&&bad<40&&late<12&&tries++<pool.length*2+DEAL){const f=draw();if(!f)return;if(seen.has(f)){if(seen.size>=pool.length+bad)return;continue}seen.add(f);
-    const c=await Promise.race([openPhoto(f),new Promise(q=>setTimeout(q,7000,LATE))]);if(job!==handJob)return;if(c===LATE)late++;else if(c){if(got.length<want)got.push(c);else deck.push(f)}else{bad++;pool=pool.filter(x=>x!==f)}}};
-  await Promise.all([one(),one(),one()]);if(job!==handJob)return;
-  if(!got.length&&late){$("folderMsg").textContent="Those photos are slow to open. If the folder is in the cloud, make it available offline.";return}
-  hand={got,bad};
+// up to a dozen photos wait ready in the background, so Next, Shuffle, Randomize and a drum can change them at once.
+// Three load side by side; one that hangs, as files still in the cloud can, stops holding a place and joins whenever it arrives
+const AHEAD=12;let Q=[],pend=new Set(),handJob=0,loading=0,stuck=0,badN=0,owed=false;
+async function fill(){
+  while(loading<3&&stuck<12&&pool.length&&Q.length+loading<Math.min(AHEAD,Math.max(1,pool.length-1))){const f=draw();if(!f)return;
+    const job=handJob,n=f.name;loading++;pend.add(n);let slow=false;const done=()=>{if(slow)stuck--;else loading--};
+    const t=setTimeout(()=>{slow=true;stuck++;loading--;fill();if(!Q.length&&stuck>2)$("folderMsg").textContent="Those photos are slow to open. If the folder is in the cloud, make it available offline."},7000);
+    openPhoto(f).catch(()=>null).then(c=>{clearTimeout(t);done();if(job!==handJob){fill();return}pend.delete(n);if(!pool.includes(f)){fill();return}
+      if(c){Q.push(c);if(owed){owed=false;playRow(1)}}else{badN++;pool=pool.filter(x=>x!==f)}fill()})}
 }
-function playHand(){
-  const {got,bad}=hand;hand=null;
-  if(!got.length){$("folderMsg").textContent="This browser couldn't read those photos. Try JPG or PNG.";return}
-  const old=items.filter(i=>(still||i!==mot)&&(i.folder||(i.kind==="photo"&&i.name.startsWith("Sample:"))));
-  const fresh=got.map(([c,n,f])=>{const it=addItem(c,n,"photo",f);it.folder=true;return it});
+// puts photos that are ready into the row and shows the first. The row keeps six; any it lets go of unseen go back to waiting
+function playRow(n){
+  if(!Q.length)return;Q.sort((a,b)=>(shownN.get(a[1])||0)-(shownN.get(b[1])||0));const k=pic?Q.findIndex(g=>g[1]!==pic.name):0;if(k>0)Q.unshift(Q.splice(k,1)[0]);const got=Q.splice(0,Math.min(n,DEAL)),names=new Set(got.map(g=>g[1]));
+  const mine=items.filter(i=>(still||i!==mot)&&(i.folder||(i.kind==="photo"&&i.name.startsWith("Sample:")))),keep=mine.filter(i=>i.folder&&!names.has(i.name)).sort((a,b)=>(b.shownAt||1e15)-(a.shownAt||1e15)).slice(0,DEAL-got.length),old=mine.filter(i=>!keep.includes(i));
+  const fresh=got.map(([c,m,f])=>{const it=addItem(c,m,"photo",f);it.folder=true;return it});
   items=fresh.concat(items.filter(i=>!old.includes(i)&&!fresh.includes(i)));
-  setPic(fresh[0]);dropDemo();for(const i of old){gl.deleteTexture(i.t);if(i.folder)i.el.width=i.el.height=0}
-  folderSay(pool.length+" photos in "+folderName+". Each one shows once before any repeat."+(bad?" Skipped "+bad+" this browser can't read.":""));
-  readHand();
+  setPic(fresh[0]);dropDemo();for(const i of old){gl.deleteTexture(i.t);if(i.folder){if(!i.shownAt&&(shownN.get(i.name)||0)<=least()&&i.file&&!names.has(i.name)&&Q.length<AHEAD+DEAL&&pool.some(e=>e.name===i.name))Q.push([i.el,i.name,i.file]);else i.el.width=i.el.height=0}}
+  fill();
 }
 async function deal(){
-  if(dealing||!pool.length)return;
-  if(!hand){dealing=true;$("folderBtn").disabled=true;$("folderMsg").textContent="Loading photos.";
-    try{await readHand()}finally{dealing=false;$("folderBtn").disabled=false;$("shuffle").disabled=!pool.length}}
-  if(hand)playHand();
+  if(dealing||!pool.length)return;const job=handJob;
+  if(!Q.length){dealing=true;$("folderBtn").disabled=true;$("folderMsg").textContent="Loading photos.";fill();const want=Math.min(DEAL,Math.max(1,pool.length-1)),t0=performance.now();
+    while(job===handJob&&Q.length<want&&(loading||stuck)&&!(Q.length&&performance.now()-t0>3000)&&performance.now()-t0<20000)await new Promise(q=>setTimeout(q,60));
+    dealing=false;$("folderBtn").disabled=false;$("shuffle").disabled=!pool.length}
+  if(job!==handJob)return;if(Q.length){$("folderMsg").textContent="";playRow(DEAL);folderSay(leftSay()+(badN?" Skipped "+badN+" this browser can't read.":""))}
+  else $("folderMsg").textContent=pool.length?"Those photos are slow to open. If the folder is in the cloud, make it available offline.":"This browser couldn't read those photos. Try JPG or PNG.";
 }
-// Randomize: deal the next hand, or jump to another photo in the row if rolls come faster than photos load
+// a photo from the row that hasn't been up yet, or the next one waiting. If hits outrun the loading, the picture holds for a moment instead of repeating
 function rollPhoto(){
-  if(!pool.length)return;const nw=items.filter(i=>i.folder&&!i.shownAt&&i!==pic);if(nw.length){setPic(nw[Math.floor(Math.random()*nw.length)]);return}if(hand){playHand();return}
-  // the row was all shown and the next one is still loading: the one seen longest ago
-  const o=items.filter(i=>i.folder&&i!==pic).sort((a,b)=>(a.shownAt||0)-(b.shownAt||0));if(o.length)setPic(o[0]);
+  if(!pool.length)return;const m0=least(),nw=items.filter(i=>i.folder&&!i.shownAt&&i!==pic&&(shownN.get(i.name)||0)<=m0);if(nw.length){setPic(nw[Math.floor(Math.random()*nw.length)]);fill();return}
+  if(Q.length){playRow(1);return}if(!owed)owed=performance.now();fill();
+  if(performance.now()-owed>4000){owed=performance.now();const o=items.filter(i=>i.folder&&i!==pic).sort((a,b)=>(a.shownAt||0)-(b.shownAt||0));if(o.length)setPic(o[0])}
 }
 let cam=null;
 function stopCam(){if(cam){cam.getTracks().forEach(t=>t.stop());cam=null}if(A.raw){try{A.raw.disconnect()}catch(e){}A.raw=null}if(A.rawS){A.rawS.getTracks().forEach(t=>t.stop());A.rawS=null}if(A.mic){try{A.mic.disconnect()}catch(e){}A.mic=null}$("camBtn").textContent="Use camera"}
@@ -991,10 +998,11 @@ function tintCard(){ // tint the photo: cream in the light, tea brown in the sta
   const n1=nz(95,3),n2=nz(34,8),n3=nz(11,21),n4=nz(4,40);
   for(let n=0;n<q.length;n+=4){const X=n/4%W0,Y=(n/4/W0)|0,edge=Math.min(X,Y,W0-X,H0-Y),fy=Y-(H0*.505+(X-W0/2)*.012+n1(X,40)*5);
     const pulp=n1(X,Y)*.2+n2(X,Y)*.13+n3(X,Y)*.075+n4(X,Y)*.06,fold=(fy>0?-.17:.1)*Math.exp(-Math.abs(fy)/5)+(fy>0?-.035:.02),worn=-.24*Math.exp(-Math.max(0,edge+n2(X,Y)*22)/13);
-    const l=clamp((q[n]/255-.06)*1.2+pulp+fold+worn+.05*(1-X/W0-Y/H0),0,1);const g=Math.min(1,l*1.2);for(let k=0;k<3;k++)q[n+k]=(g<.5?b[k]+(md[k]-b[k])*g*2:md[k]+(w[k]-md[k])*(g*2-1))*255}x.putImageData(d,0,0);
+    const l=.25+.75*clamp((q[n]/255-.06)*1.2+(pulp+fold)*.8+worn*.7+.05*(1-X/W0-Y/H0),0,1); // the dirt and print stay pale, so the handwriting is the only real dark
+    const g=Math.min(1,l*1.2);for(let k=0;k<3;k++)q[n+k]=(g<.5?b[k]+(md[k]-b[k])*g*2:md[k]+(w[k]-md[k])*(g*2-1))*255}x.putImageData(d,0,0);
   // loose fibers pressed into the sheet
   const r=rng(77);x.globalCompositeOperation="source-atop";x.lineCap="round";
-  for(let i=0;i<420;i++){const X=r()*W0,Y=r()*H0,a=r()*6.3,L=7+r()*26,k=(r()-.5)*1.5;x.strokeStyle=r()<.55?P.cBlk:"#fff";x.globalAlpha=.05+r()*.16;x.lineWidth=.7+r()*1.1;
+  for(let i=0;i<420;i++){const X=r()*W0,Y=r()*H0,a=r()*6.3,L=7+r()*26,k=(r()-.5)*1.5;x.strokeStyle=r()<.55?P.cBlk:"#fff";x.globalAlpha=.03+r()*.08;x.lineWidth=.7+r()*1.1;
     x.beginPath();x.moveTo(X,Y);x.quadraticCurveTo(X+Math.cos(a)*L*.5,Y+Math.sin(a)*L*.5,X+Math.cos(a+k)*L,Y+Math.sin(a+k)*L);x.stroke()}
   x.globalAlpha=1;x.globalCompositeOperation="source-over"}
 // the pen's route through each character, in tenths of the letter size, measured from this handwriting; "|" lifts the pen
@@ -1436,13 +1444,13 @@ async function saveBin(){
   if(!forgetting)await write(4e8).catch(()=>write(3e7)).catch(()=>{});
   saving=false;
 }
-// up to 40 random photos (250 MB at most) are kept so Shuffle works after a refresh even without the folder
-let poolT=0;function poolSoon(h){clearTimeout(poolT);poolT=setTimeout(()=>savePool(h),5000)}
+// small copies of every photo (up to 400) are kept, made one at a time, so nothing is missing after a refresh even without the folder
+let poolT=0,poolJob=0;function poolSoon(h){clearTimeout(poolT);poolJob++;poolT=setTimeout(()=>savePool(h),5000)}
 async function savePool(h){
-  if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
-  await put("handle",h);const l=pool.slice(),out=[];let size=0;
-  for(let n=0;out.length<40&&l.length&&n<200;n++){let f=l.splice(Math.floor(Math.random()*l.length),1)[0];if(f.getFile)try{f=await f.getFile()}catch(e){continue}if(size+f.size>2.5e8)continue;size+=f.size;out.push(f)}
-  if(!await put("pool",{name:folderName,files:out,total:pool.length}))await put("pool",{name:folderName,files:out.slice(0,8),total:pool.length});
+  const job=++poolJob;if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
+  await put("handle",h);const store=async()=>{const have=pool.filter(e=>small.has(e.name)).slice(0,400).map(e=>small.get(e.name));if(have.length&&!await put("pool",{name:folderName,files:have,total:pool.length}))await put("pool",{name:folderName,files:have.slice(0,40),total:pool.length})};
+  let n=0;for(const e of pool.slice(0,400)){if(small.has(e.name))continue;const c=await Promise.race([openPhoto(e).catch(()=>null),new Promise(q=>setTimeout(q,7000))]);if(job!==poolJob)return;if(c){await shrinkKeep(e.name,c[0]);c[0].width=c[0].height=0}if(++n===20)await store();await new Promise(q=>setTimeout(q,500));if(job!==poolJob)return}
+  await store();
 }
 /* a folder of motion clips: one is always loaded ahead, so a roll cuts straight to it */
 const isClip=n=>!n.startsWith(".")&&/\.(mov|mp4|m4v|webm)$/i.test(n),MF={pool:[],deck:[],dir:null,name:"",next:null,job:0,wasOn:false};
@@ -1496,11 +1504,11 @@ async function restoreBin(samples){
 async function restoreFolder(){
   const a=await get("audio");if(a){A.url=URL.createObjectURL(a);A.file=a;makeLoop();A.el.src=A.url;$("audName").textContent=a.name;$("audPlay").disabled=false}
   const h=await get("handle"),sp=await get("pool");
-  if(sp&&sp.files&&sp.files.length){setPool(sp.files,sp.name);$("shuffle").disabled=false;$("folderMsg").textContent=pool.length+" saved photos from "+folderName+".";readHand()}
+  if(sp&&sp.files&&sp.files.length){setPool(sp.files,sp.name);$("shuffle").disabled=false;$("folderMsg").textContent=pool.length+" saved photos from "+folderName+".";part=(sp.total||0)>pool.length;for(const f of sp.files)small.set(f.name,f);if(!part)folderSay(leftSay());fill()}
   if(!h||!h.queryPermission)return;dirH=h;
   let ok="prompt";try{ok=await h.queryPermission({mode:"read"})}catch(e){}
   if(ok==="granted")useDir(h,false);
-  else{$("reBtn").style.display="";$("reBtn").textContent="Reconnect "+(h.name||"folder");if(sp)$("folderMsg").textContent=pool.length+" of "+sp.total+" photos from "+folderName+" are saved here. Reconnect to use them all."}
+  else{$("reBtn").style.display="";$("reBtn").textContent="Reconnect "+(h.name||"folder");if(sp&&part)$("folderMsg").textContent=pool.length+" of "+sp.total+" photos from "+folderName+" are saved here. Reconnect to use them all."}
 }
 $("forget").onclick=async()=>{forgetting=true;clearTimeout(saveT);try{localStorage.removeItem(LS);localStorage.removeItem(LSD);localStorage.removeItem(SK)}catch(e){}await kv("readwrite",o=>o.clear()).catch(()=>{});location.reload()};
 addEventListener("beforeunload",e=>{if(rec)e.preventDefault()});
@@ -1523,7 +1531,7 @@ function mdList(){const l=$("mdList");l.textContent="";for(const k of Object.key
 // plenty of knobs don't send the whole 0 to 127, so what one really sends from end to end gets stretched over the fader
 function mdFitEnd(){const f=MD.fitting;if(!f)return"";MD.fitting=null;let t;const n=v=>Math.round(v*127);if(f.hi-f.lo<.3)t="That was too short a turn to go by, so nothing changed.";
   else{if(f.lo<.02&&f.hi>.98)delete MD.fit[f.k];else MD.fit[f.k]=[f.lo,f.hi];t=mdName(f.k)+" sends "+n(f.lo)+" to "+n(f.hi)+", and now covers the whole fader."}mdSave();mdList();return t}
-function mdMode(on){const ft=mdFitEnd();MD.on=on;
+function mdMode(on){const ft=mdFitEnd();MD.on=on;MD.skip=new Set();MD.just=null;MD.any=false;
   if(on)for(const e of $("panel").querySelectorAll("button:disabled,input:disabled")){if(!$("mdBox").contains(e)){e.disabled=false;e.dataset.rest="1"}}
   else{for(const e of $("panel").querySelectorAll("[data-rest]")){delete e.dataset.rest;e.disabled=true}$("shuffle").disabled=!pool.length;$("clearPh").disabled=!pool.length&&!items.some(i=>i.folder);$("rm").disabled=items.length<2;undoLabel()}document.body.classList.toggle("mapping",on);$("mdBox").classList.toggle("map",on);$("mdMap").textContent=on?"Done mapping":"Map a control";if(MD.arm)mdArm(null);if(on)mdSay("Click any button, box, fader or photo on this panel.");return ft}
 function mdArm(t){const o=MD.arm&&mdEl(MD.arm);if(o)o.classList.remove("armed");MD.arm=t;const e=t&&mdEl(t);if(e)e.classList.add("armed")}
@@ -1534,11 +1542,13 @@ async function mdConnect(){if(!navigator.requestMIDIAccess){mdSay("This browser 
 let mdT=0;function mdIn(e){const d=e.data;if(!d||d[0]>=0xf0||d[0]<0x80)return;const st=d[0]&0xf0,ch=d[0]&15;let k,v;
   if(st===0x90&&d[2]>0){k="n"+ch+"-"+d[1];v=d[2]/127}else if(st===0xb0){k="c"+ch+"-"+d[1];v=d[2]/127}else if(st===0xc0){k="z"+ch+"-"+d[1];v=1}else if(st===0xe0){k="p"+ch+"-0";v=(d[1]+d[2]*128)/16383}else return;
   $("mdDot").classList.add("hit");clearTimeout(mdT);mdT=setTimeout(()=>$("mdDot").classList.remove("hit"),110);
-  if(MD.arm){if(k[0]==="c"&&d[2]===0&&!MD.was[k]){return}const t=MD.arm,had=MD.map[k];MD.map[k]=t;MD.was[k]=v;const kn=/^[cp]/.test(k)&&(mdEl(t)||{}).type==="range";delete MD.fit[k];mdSave();mdArm(null);if(kn)MD.fitting={k,lo:v,hi:v};mdList();mdSay(mdName(k)+" now plays "+mdLabel(t)+(had&&had!==t?", instead of "+mdLabel(had):"")+(kn?". Turn it all the way left, then all the way right. Then click":". Click")+" another control, or press Done mapping.");return}
+  // with a drum pattern running, the pads already in use keep playing and the next new one is linked
+  if(MD.arm&&k[0]==="n"&&!MD.any&&(MD.map[k]||MD.skip.has(k))){if(MD.map[k])mdPlay(k,MD.map[k],v);mdSay(mdLabel(MD.arm)+": waiting for a new pad or drum. To use one that's taken, click "+mdLabel(MD.arm)+" again.");return}
+  if(MD.arm){if(k[0]==="c"&&d[2]===0&&!MD.was[k]){return}const t=MD.arm,had=MD.map[k];MD.map[k]=t;MD.was[k]=v;const kn=/^[cp]/.test(k)&&(mdEl(t)||{}).type==="range";delete MD.fit[k];mdSave();mdArm(null);MD.just=k[0]==="n"?{t,k}:null;if(kn)MD.fitting={k,lo:v,hi:v};mdList();mdSay(mdName(k)+" now plays "+mdLabel(t)+(had&&had!==t?", instead of "+mdLabel(had):"")+(kn?". Turn it all the way left, then all the way right. Then click":k[0]==="n"?". Wrong one? Click "+mdLabel(t)+" again and it takes the next. Or click":". Click")+" another control, or press Done mapping.");return}
   // some boxes send their knobs on the channel of whichever track is selected, so an unmapped knob falls back to the same knob on another channel
   if(!MD.map[k]&&/^[cp]/.test(k)){const n=k[0]+"\\d+"+k.slice(k.indexOf("-")),same=Object.keys(MD.map).filter(q=>new RegExp("^"+n+"$").test(q));if(same.length)k=same.includes(MD.last)?MD.last:same[0]}else if(/^[cp]/.test(k))MD.last=k;
   if(MD.fitting&&MD.fitting.k===k){const f=MD.fitting;f.lo=Math.min(f.lo,v);f.hi=Math.max(f.hi,v);MD.was[k]=v;if(MD.map[k]){mdDue(MD.map[k],f.hi-f.lo>=.3?(v-f.lo)/(f.hi-f.lo):v)}return}
-  if(MD.on&&!MD.map[k]){mdSay("Heard "+mdName(k)+". Click a control on the panel first.");return}
+  if(MD.on&&!MD.map[k]){if(!MD.just)mdSay("Heard "+mdName(k)+". Click a control on the panel first.");return}
   const t=MD.map[k];if(!t){MD.was[k]=v;if(MD.heard!==k){MD.heard=k;mdSay("Heard "+mdName(k)+". It isn't mapped to anything yet.")}return}mdPlay(k,t,v)}
 function mdPlay(k,t,v){const e=mdEl(t),was=MD.was[k]||0;MD.was[k]=v;if(!e)return;const knob=k[0]==="c"||k[0]==="p",down=!knob||(v>=.5&&was<.5);
   if(e.type==="range"){const f=MD.fit[k];if(f){if(v<f[0]||v>f[1]){f[0]=Math.min(f[0],v);f[1]=Math.max(f[1],v);mdSave()}v=(v-f[0])/(f[1]-f[0])}mdDue(t,v);return}
@@ -1553,7 +1563,11 @@ $("mdOn").onclick=mdConnect;$("mdMap").onclick=()=>{const was=MD.on,t=mdMode(!MD
 function mdTarget(n){if(!n.closest||$("mdBox").contains(n))return null;const ph=n.closest("#picT button");if(ph)return"photo:"+[...$("picT").querySelectorAll("button")].indexOf(ph);let e=n.closest("button,input,select");if(!e){const l=n.closest("label"),w=n.closest(".sl");e=l?l.control||l.querySelector("input,select"):w&&w.querySelector("input[type=range]")}
   if(!e||e.classList.contains("lim"))return null;if(!e.id&&e.dataset.y!==undefined)e.id="yUse"+e.dataset.y;return e.id||null}
 for(const n of ["pointerdown","mousedown","click"])$("panel").addEventListener(n,e=>{if(!MD.on||!e.isTrusted||$("mdBox").contains(e.target))return;e.preventDefault();e.stopPropagation();if(n!=="click")return;const t=mdTarget(e.target),el=t&&mdEl(t);if(!el)return;
-  if(/^(text|color|number|file)$/.test(el.type)||NOPAD.has(t)){mdArm(null);mdSay((mdLabel(t)||"That one")+" only works with the mouse. Pick another.");return}mdFitEnd();mdArm(t);mdSay(mdLabel(t)+": now "+(el.type==="range"?"turn a knob.":"hit a pad."))},true);
+  if(/^(text|color|number|file)$/.test(el.type)||NOPAD.has(t)){mdArm(null);mdSay((mdLabel(t)||"That one")+" only works with the mouse. Pick another.");return}mdFitEnd();
+  const now=performance.now(),dbl=MD.arm===t&&now-(MD.armT||0)<450;if(dbl)return;
+  if(MD.arm===t){MD.any=true;mdSay(mdLabel(t)+": now hit any pad, even one that's taken.");return}
+  if(MD.just&&MD.just.t===t&&MD.map[MD.just.k]===t){const k=MD.just.k;MD.skip.add(k);delete MD.map[k];mdSave();mdList();MD.any=false;MD.armT=now;mdArm(t);mdSay("Let go of "+mdName(k).toLowerCase()+". "+mdLabel(t)+" takes the next new one it hears.");return}
+  MD.skip.clear();MD.just=null;MD.any=false;MD.armT=now;mdArm(t);mdSay(mdLabel(t)+": now "+(el.type==="range"?"turn a knob.":"hit a pad."))},true);
 addEventListener("keydown",e=>{if(MD.on&&e.key==="Escape"){e.stopPropagation();mdMode(false);mdBind()}},true);
 for(const b of $("yRow").querySelectorAll("button"))b.id="yUse"+b.dataset.y;
 mdList();if(!navigator.requestMIDIAccess)$("mdOn").disabled=true;
