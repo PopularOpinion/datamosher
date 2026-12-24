@@ -159,7 +159,7 @@ input[type=color]{width:100%;height:32px;padding:0;border:1.5px solid var(--line
   <div id="gPrint"></div>
   <div class="cols"><label>Red<input type="color" id="cRed"></label><label>Black<input type="color" id="cBlk"></label><label>White<input type="color" id="cWht"></label><label>Card<input type="color" id="cCard"></label></div>
   <h3>Changing color</h3>
-  <div class="cols" id="yRow"><div><input type="color" id="y0" aria-label="Changing color 1"><button type="button" data-y="0" aria-label="Use changing color 1">Use</button></div><div><input type="color" id="y1" aria-label="Changing color 2"><button type="button" data-y="1" aria-label="Use changing color 2">Use</button></div><div><input type="color" id="y2" aria-label="Changing color 3"><button type="button" data-y="2" aria-label="Use changing color 3">Use</button></div><div><input type="color" id="y3" aria-label="Changing color 4"><button type="button" data-y="3" aria-label="Use changing color 4">Use</button></div></div>
+  <div class="cols" id="yRow"><div><input type="color" id="y0" aria-label="Changing color 1"><button type="button" data-y="0" aria-label="Use changing color 1">Use</button></div><div><input type="color" id="y1" aria-label="Changing color 2"><button type="button" data-y="1" aria-label="Use changing color 2">Use</button></div><div><input type="color" id="y2" aria-label="Changing color 3"><button type="button" data-y="2" aria-label="Use changing color 3">Use</button></div><div><input type="color" id="y3" aria-label="Changing color 4"><button type="button" data-y="3" aria-label="Use changing color 4">Use</button></div><div><input type="color" id="y4" aria-label="Changing color 5"><button type="button" data-y="4" aria-label="Use changing color 5">Use</button></div><div><input type="color" id="y5" aria-label="Changing color 6"><button type="button" data-y="5" aria-label="Use changing color 6">Use</button></div><div><input type="color" id="y6" aria-label="Changing color 7"><button type="button" data-y="6" aria-label="Use changing color 7">Use</button></div><div><input type="color" id="y7" aria-label="Changing color 8"><button type="button" data-y="7" aria-label="Use changing color 8">Use</button></div></div>
   <label class="chk"><input type="checkbox" id="randCol" checked><span>Randomize picks a different one</span></label>
   <p class="hint">Click a color to edit it. Use puts it in the picture now.</p>
 
@@ -337,7 +337,7 @@ view.addEventListener("webglcontextlost",e=>{e.preventDefault();fatal("The graph
 const DEF={type:"bleed",follow:85,hold:22,tail:41,blockP:4,speed:30,chaos:22,ghost:16,heal:0.5,auto:7,
   swirl:-3,push:3,pang:180,burst:0,drip:0,
   cx:67,cy:58,vsize:37,pull:47,flats:1,clean:1,tilt:50,ink:40,seed:11,card:1,cardS:60,rulers:0,vlines:0,mouth:1,mFrom:"both",mWhen:"voice",mFade:0.75,hat:45,rev:3,mShape:38,mEvery:2,mSize:200,mX:9,mY:4,
-  tone:"0",con:170,bri:-2,grain:38,gBg:0,cRed:"#ff1408",cYel:"#f7c600",y0:"#f7c600",y1:"#7a2233",y2:"#ff2e93",y3:"#8fe3c4",yi:0,cBlk:"#101213",cWht:"#ffecd4",cCard:"#ffeab8",aspect:"16:9",size:"1280"};
+  tone:"0",con:170,bri:-2,grain:38,gBg:0,cRed:"#ff1408",cYel:"#f7c600",y0:"#f7c600",y1:"#7a2233",y2:"#ff2e93",y3:"#8fe3c4",y4:"#b4dc7f",y5:"#ff7a1a",y6:"#6f4326",y7:"#7d9bb5",yi:0,cBlk:"#101213",cWht:"#ffecd4",cCard:"#ffeab8",aspect:"16:9",size:"1280"};
 let P=Object.assign({},DEF),mine=null;
 const VKEYS=["follow","hold","tail","chaos","ghost","heal","swirl","push","pang","burst","drip"];
 const V0={follow:0,hold:0,tail:0,chaos:0,ghost:0,heal:0.2,swirl:0,push:0,pang:15,burst:0,drip:0};
@@ -357,7 +357,7 @@ const G={
  gMouth:[["mFade","Fade out after voice",0,5,0.05," s"],["mEvery","New random shape every",0,10,0.5," s"],["hat","Chance of showing the hat",0,100,5,"%"],["mShape","Cutout shape",1,60,1,""],["mSize","Cutout size",100,300,1,"%",[110,220]],["mX","Shift X",-50,50,1,"%",[-30,30]],["mY","Shift Y",-50,50,1,"%",[-30,30]]],
  gPrint:[["con","Contrast",40,300,5,"%",[100,200]],["bri","Brightness",-50,50,1,"%",[-10,15]],["gBg","Background grain",0,100,1,"%"],["grain","Mouth grain",0,100,1,"%",[20,60]]]
 };
-const LAYK={flats:1,clean:1,tilt:1,vsize:1,cx:1,cy:1,seed:1},SEL=["tone","mFrom","mWhen","cRed","y0","y1","y2","y3","cBlk","cWht","cCard","aspect","size"];
+const YK=["y0","y1","y2","y3","y4","y5","y6","y7"],LAYK={flats:1,clean:1,tilt:1,vsize:1,cx:1,cy:1,seed:1},SEL=["tone","mFrom","mWhen","cRed",...YK,"cBlk","cWht","cCard","aspect","size"];
 const inputs={};
 for(const g in G)for(const d of G[g]){
   const k=d[0],w=document.createElement("div");w.className="sl";
@@ -372,9 +372,9 @@ for(const g in G)for(const d of G[g]){
 for(const k of SEL)$(k).addEventListener("input",()=>{
   if((k==="aspect"||k==="size")&&rec){$(k).value=P[k];recSay("Stop recording before changing the frame.");return}
   P[k]=$(k).value;if(k==="aspect"||k==="size")resize()});
-// four colors share one ink: P.cYel is whichever of y0 to y3 is in use
+// eight colors share one ink: P.cYel is whichever of y0 to y7 is in use
 function useY(i){P.yi=i;P.cYel=P["y"+i];for(const b of $("yRow").querySelectorAll("button")){const on=+b.dataset.y===i;b.classList.toggle("on",on);b.textContent=on?"On":"Use";b.setAttribute("aria-pressed",on)}}
-for(let i=0;i<4;i++){$("y"+i).addEventListener("input",()=>useY(i));$("yRow").querySelectorAll("button")[i].onclick=()=>{push();useY(i)}}
+for(let i=0;i<YK.length;i++){$("y"+i).addEventListener("input",()=>useY(i));$("yRow").querySelectorAll("button")[i].onclick=()=>{push();useY(i)}}
 for(const k of ["card","rulers","vlines"])$(k).addEventListener("change",()=>{P[k]=$(k).checked?1:0;markT=0});
 function syncUI(){for(const k in inputs){inputs[k].inp.value=P[k];inputs[k].show()}for(const k of SEL)$(k).value=P[k];useY(P.yi);$("card").checked=!!P.card;$("rulers").checked=!!P.rulers;$("vlines").checked=!!P.vlines;$("mouthOn").checked=!!P.mouth;markType()}
 for(const k in TYPES){const b=document.createElement("button");b.textContent=TYPES[k][0];b.dataset.k=k;
@@ -413,7 +413,7 @@ $("rand").onclick=()=>{
     let t=r[0]+Math.random()*(r[1]-r[0]);if(k in force&&Math.random()>force[k])t=0;
     let v=P[k]+(t-P[k])*amt;v=clamp(Math.round(v/d[4])*d[4],d[2],d[3]);P[k]=+v.toFixed(2)}
   if(lay)P.seed=1+Math.floor(Math.random()*1e6);
-  if($("randCol").checked)P.yi=(P.yi+1+Math.floor(Math.random()*3))%4;
+  if($("randCol").checked)P.yi=(P.yi+1+Math.floor(Math.random()*(YK.length-1)))%YK.length;
   newMouth();syncUI();sizeGrid();layout2();rollPhoto();if(!still&&mot.mf)rollClip();keyframe();
 };
 
@@ -1132,10 +1132,10 @@ function cleanP(p){const o=Object.assign({},DEF);
   // sessions saved before the fade was halved still hold the old default
   if(p&&!(p.rev>=2)&&p.mFade===1.5)p=Object.assign({},p,{mFade:DEF.mFade});if(p)for(const k in DEF)if(typeof p[k]===typeof DEF[k])o[k]=p[k];
   for(const g in G)for(const x of G[g])o[x[0]]=clamp(o[x[0]],x[2],x[3]);
-  // before there were four, the one color could be edited: keep that exact shade in the second slot, and in use
+  // before there was a row of them, the one color could be edited: keep that exact shade in the second slot, and in use
   if(p&&p.y0===undefined&&/^#[0-9a-f]{6}$/i.test(p.cYel)&&p.cYel.toLowerCase()!==DEF.y0){o.y1=p.cYel;o.yi=1}
-  for(const k of ["y0","y1","y2","y3"])if(!/^#[0-9a-f]{6}$/i.test(o[k]))o[k]=DEF[k];
-  if(![0,1,2,3].includes(o.yi))o.yi=0;o.cYel=o["y"+o.yi];
+  for(const k of YK)if(!/^#[0-9a-f]{6}$/i.test(o[k]))o[k]=DEF[k];
+  if(!YK.includes("y"+o.yi))o.yi=0;o.cYel=o["y"+o.yi];
   o.rev=DEF.rev;if(!TYPES[o.type])o.type=DEF.type;
   for(const k of SEL)if($(k).tagName==="SELECT"&&![...$(k).options].some(q=>q.value===o[k]))o[k]=DEF[k];
   return o}
