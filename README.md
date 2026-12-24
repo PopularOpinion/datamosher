@@ -7,3 +7,7 @@ It is one self-contained page: `index.html`. Netlify deploys this repo as-is (no
 Sample photos (coffee, moon, rocket) come from the scikit-image sample data.
 
 The blank library card photo is AI-generated. The handwriting is Homemade Apple (SIL Open Font License), cut down to the digits.
+
+## Viewer page
+
+`/?watch=<name>` shows only the picture and a song, different on every play. It reads `shows/<name>/` (`show.json`, the song, photos and clips), which the tool's "Make folder" button packs. `/?watch=preview` plays whatever is loaded in your own browser. To embed it, use an iframe with `allow="autoplay; fullscreen"`.
