@@ -67,6 +67,9 @@ input[type=color]{width:100%;height:32px;padding:0;border:1.5px solid var(--line
 #motT button.on{outline-color:var(--yel)}
 .thumbs button.vid::after{content:"";position:absolute;right:3px;bottom:3px;border:5px solid transparent;border-left:8px solid var(--ink);border-right:0}
 .hint{color:var(--mute);margin:6px 0 0}
+#mdBox.map .hint{color:var(--yel)}body.mapping #panel button,body.mapping #panel input,body.mapping #panel select,body.mapping #panel .chk,body.mapping #panel .sl{cursor:crosshair}body.mapping #panel{box-shadow:inset 4px 0 0 var(--yel)}
+.armed{outline:2.5px solid var(--yel)!important;outline-offset:3px}.mdHit{outline:2.5px solid var(--red)!important;outline-offset:2px}
+#mdList{list-style:none;margin:8px 0 0;padding:0}#mdList li{display:flex;gap:8px;align-items:center;justify-content:space-between;border-top:1.5px solid var(--line);padding:4px 0}#mdList li span:first-child{color:var(--yel);flex:none;min-width:84px}#mdList li span:nth-child(2){flex:1;min-width:0;overflow-wrap:anywhere}#mdList button{flex:none;min-height:30px;padding:3px 9px}
 .dot{flex:none;width:18px;height:18px;border:1.5px solid var(--mute)}
 .dot.hit{background:var(--red);border-color:var(--red)}
 #saveBox{position:fixed;inset:0;background:rgba(0,0,0,.88);display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:20px;z-index:9}
@@ -234,7 +237,11 @@ input[type=color]{width:100%;height:32px;padding:0;border:1.5px solid var(--line
   <div class="row"><button id="lookDir">Choose settings folder</button></div>
   <input id="lookFile" type="file" accept=".json,application/json" hidden>
   <p class="hint" id="lookMsg">Pick a folder once. Every look you save goes there as a small file, colors included, and any computer that can see the folder can load it.</p>
-  <h2>12 / My defaults</h2>
+  <h2>12 / MIDI</h2>
+  <div id="mdBox"><div class="row"><button class="primary" id="mdOn">Connect MIDI</button><button id="mdMap" disabled>Map a control</button><span class="dot" id="mdDot" title="MIDI received"></span></div>
+  <p class="hint" id="mdMsg" role="status">Play the page from pads, keys and knobs. Works in Chrome.</p><ul id="mdList"></ul></div>
+
+  <h2>13 / My defaults</h2>
   <div class="row"><button class="primary" id="saveDef">Save current settings as my defaults</button></div>
   <div class="row"><button id="copySet">Copy settings</button><button id="clearDef" disabled>Use original defaults</button></div>
   <p class="hint" id="defMsg">Reset all goes back to your defaults once you save some.</p>
@@ -1487,6 +1494,48 @@ async function restoreFolder(){
 $("forget").onclick=async()=>{forgetting=true;clearTimeout(saveT);try{localStorage.removeItem(LS);localStorage.removeItem(LSD);localStorage.removeItem(SK)}catch(e){}await kv("readwrite",o=>o.clear()).catch(()=>{});location.reload()};
 addEventListener("beforeunload",e=>{if(rec)e.preventDefault()});
 let ready=false;setInterval(()=>{if(ready)saveControls()},1000);addEventListener("pagehide",()=>{if(ready)saveControls()});
+
+/* ---------- MIDI: press Map, click a control, then hit a pad or turn a knob ---------- */
+const MDK="datamosher.midi",MD={acc:null,map:{},arm:null,on:false,due:new Map(),was:{},heard:""};try{const q=JSON.parse(localStorage.getItem(MDK)||"{}");if(q&&typeof q==="object")for(const k in q)if(/^[nczp]\d+-\d+$/.test(k)&&typeof q[k]==="string")MD.map[k]=q[k]}catch(e){}
+const mdSay=t=>{$("mdMsg").textContent=t},mdSave=()=>{if(WATCH)return;try{localStorage.setItem(MDK,JSON.stringify(MD.map))}catch(e){}};
+const mdName=k=>{const [a,b]=k.slice(1).split("-");return({n:"Pad ",c:"Knob ",z:"Program ",p:"Bend "})[k[0]]+(k[0]==="p"?"":b)+(a!=="0"?" ch "+(+a+1):"")};
+// photos are mapped by their place in the row, so a pad always plays whatever has been dealt there
+const mdEl=t=>t.startsWith("photo:")?$("picT").querySelectorAll("button")[+t.slice(6)]:$(t);
+function mdLabel(t){if(t.startsWith("photo:"))return"Photo "+(+t.slice(6)+1)+" in the row";const e=$(t);if(!e)return t;if(e.tagName==="BUTTON")return e.dataset.y!==undefined?e.getAttribute("aria-label"):e.textContent.trim();
+  const l=e.closest("label");return(e.getAttribute("aria-label")||(l&&l.textContent)||(document.querySelector('label[for="'+t+'"]')||{}).textContent||t).trim()}
+const NOPAD=new Set(["fullBtn","folderBtn","lookDir","mfBtn","mfRe","stillDir","camBtn","shPrev","shMake","reBtn","clearPh","forget"]);
+function mdList(){const l=$("mdList");l.textContent="";for(const k of Object.keys(MD.map).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}))){const li=document.createElement("li"),a=document.createElement("span"),b=document.createElement("span"),x=document.createElement("button");a.textContent=mdName(k);b.textContent=mdLabel(MD.map[k]);x.textContent="Remove";x.setAttribute("aria-label","Remove "+a.textContent+", "+b.textContent);x.onclick=()=>{delete MD.map[k];mdSave();mdList()};li.append(a,b,x);l.appendChild(li)}}
+function mdMode(on){MD.on=on;document.body.classList.toggle("mapping",on);$("mdBox").classList.toggle("map",on);$("mdMap").textContent=on?"Done mapping":"Map a control";if(MD.arm)mdArm(null);if(on)mdSay("Click any button, box, fader or photo on this panel.")}
+function mdArm(t){const o=MD.arm&&mdEl(MD.arm);if(o)o.classList.remove("armed");MD.arm=t;const e=t&&mdEl(t);if(e)e.classList.add("armed")}
+const mdPorts=()=>MD.acc?[...MD.acc.inputs.values()].filter(i=>i.state!=="disconnected"):[];
+function mdBind(){const p=mdPorts();for(const i of p)i.onmidimessage=mdIn;$("mdMap").disabled=!p.length;$("mdOn").textContent=p.length?"Connected":"Look again";
+  if(!MD.on)mdSay(p.length?"Connected to "+[...new Set(p.map(i=>i.name||"a controller"))].join(" and ")+"."+(Object.keys(MD.map).length?"":" Hit a pad and the box should flash. Then press Map a control."):"No controller found. Check the cable, then press Look again.")}
+async function mdConnect(){if(!navigator.requestMIDIAccess){mdSay("This browser can't read MIDI. Use Chrome.");return}if(!MD.acc){try{MD.acc=await navigator.requestMIDIAccess()}catch(e){mdSay("The browser didn't allow MIDI. Click the icon left of the address, allow MIDI, then try again.");return}MD.acc.onstatechange=mdBind}mdBind()}
+let mdT=0;function mdIn(e){const d=e.data;if(!d||d[0]>=0xf0||d[0]<0x80)return;const st=d[0]&0xf0,ch=d[0]&15;let k,v;
+  if(st===0x90&&d[2]>0){k="n"+ch+"-"+d[1];v=d[2]/127}else if(st===0xb0){k="c"+ch+"-"+d[1];v=d[2]/127}else if(st===0xc0){k="z"+ch+"-"+d[1];v=1}else if(st===0xe0){k="p"+ch+"-0";v=(d[1]+d[2]*128)/16383}else return;
+  $("mdDot").classList.add("hit");clearTimeout(mdT);mdT=setTimeout(()=>$("mdDot").classList.remove("hit"),110);
+  if(MD.arm){if(k[0]==="c"&&d[2]===0&&!MD.was[k]){return}const t=MD.arm,had=MD.map[k];MD.map[k]=t;MD.was[k]=v;mdSave();mdList();mdArm(null);mdSay(mdName(k)+" now plays "+mdLabel(t)+(had&&had!==t?", instead of "+mdLabel(had):"")+". Click another control, or press Done mapping.");return}
+  if(MD.on){mdSay("Heard "+mdName(k)+". Click a control on the panel first.");return}
+  const t=MD.map[k];if(!t){MD.was[k]=v;if(MD.heard!==k){MD.heard=k;mdSay("Heard "+mdName(k)+". It isn't mapped to anything yet.")}return}mdPlay(k,t,v)}
+function mdPlay(k,t,v){const e=mdEl(t),was=MD.was[k]||0;MD.was[k]=v;if(!e)return;const knob=k[0]==="c"||k[0]==="p",down=!knob||(v>=.5&&was<.5);
+  if(e.type==="range"){MD.due.set(t,v);if(MD.due.size===1)requestAnimationFrame(mdFlush);return}
+  if(!down&&!(e.type==="checkbox"&&knob&&v<.5&&was>=.5))return;
+  if(e.disabled)return;if(e.type==="checkbox"){const to=knob?v>=.5:!e.checked;if(e.checked!==to)e.click()}
+  else if(e.tagName==="SELECT"){e.selectedIndex=(e.selectedIndex+1)%e.options.length;e.dispatchEvent(new Event("input",{bubbles:true}));e.dispatchEvent(new Event("change",{bubbles:true}))}
+  else e.click();const f=mdEl(t);if(f){f.classList.add("mdHit");setTimeout(()=>f.classList.remove("mdHit"),120)}}
+// a knob covers the whole fader, or only your own limits when you have set some
+let mdC=0;function mdFlush(){for(const [t,v] of MD.due){const e=$(t);if(!e)continue;const l=t.startsWith("p_")&&P.lim[t.slice(2)],a=l?l[0]:+e.min,b=l?l[1]:+e.max;e.value=a+(b-a)*v;e.dispatchEvent(new Event("input",{bubbles:true}));clearTimeout(mdC);mdC=setTimeout(()=>e.dispatchEvent(new Event("change",{bubbles:true})),350)}MD.due.clear()}
+$("mdOn").onclick=mdConnect;$("mdMap").onclick=()=>mdMode(!MD.on);
+function mdTarget(n){if(!n.closest||$("mdBox").contains(n))return null;const ph=n.closest("#picT button");if(ph)return"photo:"+[...$("picT").querySelectorAll("button")].indexOf(ph);let e=n.closest("button,input,select");if(!e){const l=n.closest("label"),w=n.closest(".sl");e=l?l.control||l.querySelector("input,select"):w&&w.querySelector("input[type=range]")}
+  if(!e||e.classList.contains("lim"))return null;if(!e.id&&e.dataset.y!==undefined)e.id="yUse"+e.dataset.y;return e.id||null}
+for(const n of ["pointerdown","mousedown","click"])$("panel").addEventListener(n,e=>{if(!MD.on||$("mdBox").contains(e.target))return;e.preventDefault();e.stopPropagation();if(n!=="click")return;const t=mdTarget(e.target),el=t&&mdEl(t);if(!el)return;
+  if(/^(text|color|number|file)$/.test(el.type)||NOPAD.has(t)){mdArm(null);mdSay((mdLabel(t)||"That one")+" only works with the mouse. Pick another.");return}mdArm(t);mdSay(mdLabel(t)+": now "+(el.type==="range"?"turn a knob.":"hit a pad."))},true);
+addEventListener("keydown",e=>{if(MD.on&&e.key==="Escape"){e.stopPropagation();mdMode(false);mdBind()}},true);
+$("mdMap").addEventListener("click",()=>{if(!MD.on)mdBind()});
+for(const b of $("yRow").querySelectorAll("button"))b.id="yUse"+b.dataset.y;
+mdList();if(!navigator.requestMIDIAccess)$("mdOn").disabled=true;
+// connect by itself next time, once the browser has been told yes
+if(!WATCH&&navigator.permissions&&navigator.requestMIDIAccess)navigator.permissions.query({name:"midi"}).then(q=>{if(q.state==="granted"&&Object.keys(MD.map).length)mdConnect()}).catch(()=>{});
 
 /* ---------- the viewer page ---------- */
 const shSay=t=>{$("shMsg").textContent=t},SHK="datamosher.show";
