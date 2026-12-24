@@ -43,6 +43,7 @@ input[type=range]::-webkit-slider-runnable-track{height:3px;background:var(--mut
 input[type=range]::-moz-range-track{height:3px;background:var(--mute)}
 input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:9px;height:20px;background:var(--ink);margin-top:-8.5px}
 input[type=range]::-moz-range-thumb{width:9px;height:20px;border:0;border-radius:0;background:var(--ink)}
+input[type=text]{font:inherit;color:var(--ink);background:#101213;border:1.5px solid var(--line);border-radius:0;padding:9px 10px;min-height:38px;width:100%;min-width:0}
 input[type=color]{width:100%;height:32px;padding:0;border:1.5px solid var(--line);background:none;cursor:pointer}
 .cols{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
 .cols button{width:100%;min-height:30px;padding:4px 0;margin-top:4px}
@@ -133,8 +134,8 @@ input[type=color]{width:100%;height:32px;padding:0;border:1.5px solid var(--line
   <div class="row"><button id="layBtn">New layout</button></div>
   <label class="chk"><input type="checkbox" id="voidOn" checked> Black void</label>
   <label class="chk"><input type="checkbox" id="card" checked> Library card with live vector readings, on some rolls</label>
-  <label class="chk"><input type="checkbox" id="rulers"> Ruler ticks and data strip</label>
-  <label class="chk"><input type="checkbox" id="vlines"> Vector lines</label>
+  <label class="chk"><input type="checkbox" id="rulers"> Ruler ticks and vertical data strip</label>
+  <label class="chk"><input type="checkbox" id="vlines"> Pencil scratches</label>
 
   <h2>05 / Mouths</h2>
   <label class="chk"><input type="checkbox" id="mouthOn" checked> Keep mouths on top</label>
@@ -185,6 +186,8 @@ input[type=color]{width:100%;height:32px;padding:0;border:1.5px solid var(--line
   </select></div>
   <div class="sl"><div class="top"><span>Kick punch</span><span class="val" id="punchVal">0%</span></div><input type="range" id="punch" min="0" max="100" step="5" value="0" aria-label="Kick punch"></div>
   <div class="sl"><div class="top"><span>Kick sensitivity</span><span class="val" id="sensVal">38</span></div><input type="range" id="sens" min="1" max="100" value="38" aria-label="Kick sensitivity"></div>
+  <div class="row"><label class="chk" style="flex:1;width:auto;margin:0"><input type="checkbox" id="snare"> Snare accent: every snare hits Undo</label><span class="dot" id="snareDot" style="flex:none" title="Snare detected"></span></div>
+  <div class="sl"><div class="top"><span>Snare sensitivity</span><span class="val" id="snsensVal">50</span></div><input type="range" id="snsens" min="1" max="100" value="50" aria-label="Snare sensitivity"></div>
   <div class="sl"><div class="top"><span>Volume</span><span class="val" id="volVal">80%</span></div><input type="range" id="vol" min="0" max="100" value="80" aria-label="Volume"></div>
 
   <h2>08 / Frame and record</h2>
@@ -204,7 +207,13 @@ input[type=color]{width:100%;height:32px;padding:0;border:1.5px solid var(--line
   <div class="row"><button id="stillDir" style="display:none">Choose image folder</button></div>
   <p class="hint" id="stillMsg" style="display:none">Grabbed images and saved PNGs go to your downloads until you choose a folder.</p>
   <div class="row"><button class="primary" id="export">Save PNG</button><button id="reset">Reset all</button></div>
-  <h2>10 / My defaults</h2>
+  <h2>10 / Settings folder</h2>
+  <div class="row"><input type="text" id="lookName" maxlength="60" placeholder="Name this look" aria-label="Name for these settings"><button class="primary" id="lookSave" style="flex:none">Save</button></div>
+  <div class="row"><select id="lookList" aria-label="Saved settings"><option value="">No saved settings yet</option></select><button id="lookLoad" style="flex:none" disabled>Load</button></div>
+  <div class="row"><button id="lookDir">Choose settings folder</button></div>
+  <input id="lookFile" type="file" accept=".json,application/json" hidden>
+  <p class="hint" id="lookMsg">Pick a folder once. Every look you save goes there as a small file, colors included, and any computer that can see the folder can load it.</p>
+  <h2>11 / My defaults</h2>
   <div class="row"><button class="primary" id="saveDef">Save current settings as my defaults</button></div>
   <div class="row"><button id="copySet">Copy settings</button><button id="clearDef" disabled>Use original defaults</button></div>
   <p class="hint" id="defMsg">Reset all goes back to your defaults once you save some.</p>
@@ -234,6 +243,10 @@ vec4 pk(vec2 a){vec2 n=floor(clamp(a/RNG+.5,0.,1.)*65535.+.5);vec2 h=floor(n/256
 vec2 un(vec4 c){c=floor(c*255.+.5);vec2 a=(vec2(c.x*256.+c.y,c.z*256.+c.w)/65535.-.5)*RNG;return vec2(abs(a.x)<.02?0.:a.x,abs(a.y)<.02?0.:a.y);}
 float h1(vec3 p){p=fract(p*vec3(.1031,.1030,.0973));p+=dot(p,p.yzx+33.33);return fract((p.x+p.y)*p.z);}
 float lum(vec3 c){return dot(c,vec3(.299,.587,.114));}
+// slow drifting patches, 0 to 1: scatter, specks and repairs gather in these instead of spreading evenly like confetti
+float hills(vec2 q,float z){vec2 i=floor(q),f=q-i;f=f*f*(3.-2.*f);
+  return mix(mix(h1(vec3(i,z)),h1(vec3(i+vec2(1,0),z)),f.x),mix(h1(vec3(i+vec2(0,1),z)),h1(vec3(i+1.,z)),f.x),f.y);}
+float patchy(vec2 q,float t,float lo){return smoothstep(lo,lo+.18,hills(q*3.2+vec2(t*.011,t*-.007),2.));}
 </script>
 <script type="x" id="sPanels">
 uniform vec4 uPR[8]; uniform vec4 uPA[8]; uniform int uPN;
@@ -275,7 +288,7 @@ void main(){
   e.y+=drip*20.*S*l*l*h1(vec3(b.x,7.,1.));
   if(vr>0.)e-=u*pull*12.*S*(1.-smoothstep(vr*.6,vr*2.6,L));
   float a=length(e);
-  e+=(vec2(h1(vec3(b,tick)),h1(vec3(b+91.,tick)))-.5)*chaos*(a*2.2+3.*S);
+  e+=(vec2(h1(vec3(b,tick)),h1(vec3(b+91.,tick)))-.5)*chaos*(a*2.2+3.*S)*patchy(p/m,tick,mix(.62,-.2,chaos*chaos));
   if(brr>0.)e+=bv*(1.-smoothstep(brr*.55,brr,length(p-br)));
   o=pk(clamp(e,-120.,120.));
 }</script>
@@ -285,16 +298,20 @@ uniform sampler2D st,vec,pic,cur,prv;uniform vec2 res;uniform float tick,block,g
 vec4 fresh(vec2 p){vec4 c=vec4(texture(pic,p/res).rgb,1.);for(int i=0;i<uPN;i++){float k=uPA[i].y;if(k>2.5&&inPanel(i,p,res))c=vec4(k<3.5?vec3(.35):vec3(.8),k<3.5?.66:.33);}return c;}
 void main(){
   vec2 p=floor(v*res)+.5;vec2 b=floor(p/block);
-  if(inVoid(p,res)){o=vec4(0);return;}
-  if(key||h1(vec3(b,tick+.5))<heal){o=fresh(p);return;}
+  if(inVoid(p,res)){o=vec4(1,0,1,0);return;} // marked, so it can be told from black that is allowed to smear
+  float pt=patchy(p/min(res.x,res.y)+7.,tick,.52);
+  // the picture comes back as a front that creeps across like a tide line, once every 1/heal steps, never as single scattered squares
+  float hz=tick*heal,fr=fract(hills((b*block)/min(res.x,res.y)*2.3,floor(hz)+3.)-fract(hz));
+  if(key||(heal>0.&&fr<heal)){o=fresh(p);return;}
   vec2 e=un(texelFetch(vec,ivec2(b),0));
   // one rounding phase for the whole frame, so neighbouring blocks stay in step
   vec2 m=floor(e+fract(tick*vec2(.61803,.75488)));
   if(abs(e.x)<.02)m.x=0.;if(abs(e.y)<.02)m.y=0.;
   o=texelFetch(st,ivec2(clamp(p-m,vec2(0),res-1.)),0);
+  if(o.a<.1&&o.r>.9){o=fresh(p);return;} // the void never drags copies of itself around
   if(o.a>.9&&ghost>0.){float d=lum(texture(cur,p/res).rgb)-lum(texture(prv,clamp(p-m,vec2(0),res-1.)/res).rgb);o.rgb=clamp(o.rgb+d*ghost,0.,1.);}
   float a=length(e)/S;
-  if(ink>0.&&a>5.&&h1(vec3(b,tick+.25))<ink*.035*min(a/14.,1.5)){float w=h1(vec3(b,tick+.75));o=w<.6?vec4(vec3(.35),.66):w<.88?(yon?vec4(vec3(.8),.33):vec4(vec3(.35),.66)):vec4(0);}
+  if(ink>0.&&a>5.&&h1(vec3(b,tick+.25))<ink*.05*pt*min(a/14.,1.5)){float w=h1(vec3(b,tick+.75));o=w<.6?vec4(vec3(.35),.66):w<.88?(yon?vec4(vec3(.8),.33):vec4(vec3(.35),.66)):vec4(0);}
 }</script>
 <script type="x" id="sShow">
 uniform sampler2D st,pic,cur,mk;uniform vec2 res,outRes;uniform float tone,con,bri,grain,gBg,gt,k;uniform vec3 R,Y,B,W;
@@ -316,7 +333,11 @@ void main(){
   vec4 c=texelFetch(st,ivec2(clamp(p,vec2(0),res-1.)),0);
   vec3 q=c.a>.9?pr(c.rgb,u,gBg):c.a>.5?R:c.a>.2?Y:B;
   for(int i=0;i<uPN;i++){float kd=uPA[i].y;if(kd<2.5&&inPanel(i,p,res)){vec2 s=clamp(u+uPA[i].zw,0.,1.);q=kd<1.5?pr(texture(pic,s).rgb,u,gBg):pr(texture(cur,s).rgb,u,gBg);}}
-  vec4 m=texture(mk,u);q=mix(q,m.rgb/max(m.a,.001),m.a);
+  vec4 m=texture(mk,u);vec3 mc=m.rgb/max(m.a,.001);
+  if(m.a>.02&&min(mc.r,mc.b)>.15&&abs(mc.r-mc.b)<.12&&mc.g<.35*mc.r){ // pencil: catches on the tooth of the paper, light on dark and dark on light
+    float t=h1(vec3(floor(p*outRes/res/max(1.,outRes.x/res.x)),5.))*.6+h1(vec3(floor(p/2.),9.))*.4;m.a*=smoothstep(.12,.55,t+m.a*.35);float gl=0.;for(int y=-2;y<3;y++)for(int x=-2;x<3;x++){vec4 g=texelFetch(st,ivec2(clamp(p+vec2(x,y)*17.,vec2(0),res-1.)),0);gl+=g.a<.1?0.:g.a>.9?clamp((lum(g.rgb)-.5)*con+.5+bri,0.,1.):lum(g.a>.5?R:Y);}
+    mc=mix(vec3(.93,.9,.84),vec3(.13,.13,.15),smoothstep(10.6,12.4,gl));}
+  q=mix(q,mc,m.a);
   // the card gets no moving grain: paper holds still
   // mouths go last, read from the untouched source frame so nothing can cover or crop them
   for(int i=0;i<uMN;i++)if(inMouth(i,p)){bool a=uMO[i].z<.5;vec2 s=(u-uMO[i].xy-.5)*(a?uMS.xy:uMS.zw)+.5;
@@ -338,7 +359,7 @@ view.addEventListener("webglcontextlost",e=>{e.preventDefault();fatal("The graph
 /* ---------- parameters ---------- */
 const DEF={type:"bleed",follow:85,hold:22,tail:41,blockP:4,speed:30,chaos:22,ghost:16,heal:0.5,auto:7,
   swirl:-3,push:3,pang:180,burst:0,drip:0,
-  cx:67,cy:58,vsize:37,void:1,pull:20,flats:1,clean:1,tilt:50,ink:40,seed:11,card:1,cardP:10,cardS:60,rulers:0,vlines:0,mouth:1,mFrom:"both",mWhen:"voice",mFade:0.75,hat:45,rev:3,mShape:38,mEvery:2,mSize:200,mX:9,mY:4,
+  cx:67,cy:58,vsize:37,void:1,dragP:10,pull:20,flats:1,clean:1,tilt:50,ink:40,seed:11,card:1,cardP:10,cardS:60,rulers:0,vlines:0,mouth:1,mFrom:"both",mWhen:"voice",mFade:0.75,hat:45,rev:3,mShape:38,mEvery:2,mSize:200,mX:9,mY:4,
   tone:"0",con:170,bri:-2,grain:38,gBg:0,cRed:"#ff1408",cYel:"#f7c600",y0:"#f7c600",y1:"#7a2233",y2:"#ff2e93",y3:"#8fe3c4",y4:"#b4dc7f",y5:"#ff7a1a",y6:"#6f4326",y7:"#7d9bb5",yi:0,yOn:1,yP:50,yHold:3,cBlk:"#101213",cWht:"#ffecd4",cCard:"#ffeab8",aspect:"16:9",size:"1280"};
 let P=Object.assign({},DEF),mine=null;
 const VKEYS=["follow","hold","tail","chaos","ghost","heal","swirl","push","pang","burst","drip"];
@@ -353,9 +374,9 @@ const TYPES={
 };
 // key, label, min, max, step, unit, useful random range
 const G={
- gVec:[["follow","Clip motion",0,500,5,"%",[40,320]],["hold","Repeat each motion",0,120,1," fr",[0,70]],["tail","Motion lingers",0,98,1,"%",[0,95]],["blockP","Block size",1,7,1," px",[3,5]],["speed","Mosh speed",4,60,1," /s"],["chaos","Vector chaos",0,100,1,"%",[0,45]],["ghost","Ghost of motion clip",0,100,1,"%",[0,40]],["heal","Blocks healing",0,20,0.1,"%",[0.1,2.5]],["auto","Fresh picture every",0,30,1," s"]],
+ gVec:[["follow","Clip motion",0,500,5,"%",[40,320]],["hold","Repeat each motion",0,120,1," fr",[0,70]],["tail","Motion lingers",0,98,1,"%",[0,95]],["blockP","Block size",1,7,1," px",[3,5]],["speed","Mosh speed",4,60,1," /s"],["chaos","Vector chaos",0,100,1,"%",[0,16]],["ghost","Ghost of motion clip",0,100,1,"%",[0,40]],["heal","Blocks healing",0,20,0.1,"%",[0.1,2.5]],["auto","Fresh picture every",0,30,1," s"]],
  gForce:[["swirl","Swirl",-16,16,1,"%",[-16,16]],["push","Push",0,100,1,"%",[10,60]],["pang","Push angle",0,360,15,"°",[0,360]],["burst","Burst / implode",-100,100,1,"%",[-40,0]],["drip","Drip",0,100,1,"%",[20,80]]],
- gCol:[["flats","Flat color planes",0,4,1,"",[0,4]],["clean","Clean photo panels",0,4,1,"",[0,3]],["tilt","Chance of 15° tilt",0,100,5,"%"],["ink","Color where it moves",0,100,1,"%",[0,60]],["vsize","Black void size",35,100,1,"%",[35,100]],["pull","Void pull",-12,20,1,"%",[-12,20]],["cx","Center X",0,100,1,"%"],["cy","Center Y",0,100,1,"%"],["cardP","Library card shows up",0,100,5,"%"],["cardS","Library card size",10,150,5,"%"]],
+ gCol:[["flats","Flat color planes",0,4,1,"",[0,4]],["clean","Clean photo panels",0,4,1,"",[0,3]],["tilt","Chance of 15° tilt",0,100,5,"%"],["ink","Color where it moves",0,100,1,"%",[0,60]],["vsize","Black void size",35,100,1,"%",[35,100]],["dragP","Void slides to its new spot",0,100,5,"%"],["pull","Void pull",-12,20,1,"%",[-12,20]],["cardP","Library card shows up",0,100,5,"%"],["cardS","Library card size",10,150,5,"%"]],
  gMouth:[["mFade","Fade out after voice",0,5,0.05," s"],["mEvery","New random shape every",0,10,0.5," s"],["hat","Chance of showing the hat",0,100,5,"%"],["mShape","Cutout shape",1,60,1,""],["mSize","Cutout size",100,300,1,"%",[110,220]],["mX","Shift X",-50,50,1,"%",[-30,30]],["mY","Shift Y",-50,50,1,"%",[-30,30]]],
  gInk:[["yP","Changing color shows up",0,100,5,"%"],["yHold","Stay on one color for",0,60,0.5," s"]],
  gPrint:[["con","Contrast",40,300,5,"%",[100,200]],["bri","Brightness",-50,50,1,"%",[-10,15]],["gBg","Background grain",0,100,1,"%"],["grain","Mouth grain",0,100,1,"%",[20,60]]]
@@ -366,8 +387,8 @@ for(const g in G)for(const d of G[g]){
   const k=d[0],w=document.createElement("div");w.className="sl";
   w.innerHTML='<div class="top"><span>'+d[1]+'</span><span class="val"></span></div><input type="range" id="p_'+k+'" min="'+d[2]+'" max="'+d[3]+'" step="'+d[4]+'" aria-label="'+d[1]+'">';
   const inp=w.querySelector("input"),val=w.querySelector(".val");
-  const show=()=>{val.textContent=(k==="blockP"?1<<P[k]:(k==="auto"||k==="hold"||k==="mEvery")&&!P[k]?"off":(k==="cx"||k==="cy"?Math.round(P[k]):P[k])+d[5])+(k==="blockP"?" px":"")};
-  const set=()=>{P[k]=parseFloat(inp.value);show();if(k==="cx"||k==="cy")glide=null;if(k==="cardS"){cardUp=true;markT=0}if(k==="cardP")rollCard();if(LAYK[k])layout2();if(k==="blockP")sizeGrid();if(k in V0)markType()};
+  const show=()=>{val.textContent=(k==="blockP"?1<<P[k]:(k==="auto"||k==="hold"||k==="mEvery")&&!P[k]?"off":P[k]+d[5])+(k==="blockP"?" px":"")};
+  const set=()=>{P[k]=parseFloat(inp.value);show();if(k==="cardS"){cardUp=true;markT=0}if(k==="cardP")rollCard();if(LAYK[k])layout2();if(k==="blockP")sizeGrid();if(k in V0)markType()};
   inp.addEventListener("input",set);
   inp.addEventListener("dblclick",()=>{inp.value=(mine?mine.P:DEF)[k]??DEF[k];set()});
   inputs[k]={inp,show};$(g).appendChild(w);
@@ -391,10 +412,10 @@ function markType(){const t=TYPES[P.type],full=Object.assign({},V0,t[2]),same=VK
   $("typeNote").textContent=t[1]+(same?"":" (Adjusted. Click the type again to restore it.)")}
 
 /* ---------- undo and randomize ---------- */
-let hist=[],fut=[];
+let hist=[],fut=[],sDir=-1;
 function undoLabel(){$("undo").disabled=!hist.length;$("redo").disabled=!fut.length}
-function push(){hist.push(Object.assign({},P));if(hist.length>30)hist.shift();fut=[];undoLabel()}
-function restore(q){const re=q.aspect!==P.aspect||q.size!==P.size,rb=q.blockP!==P.blockP;P=q;glide=null;
+function push(){hist.push(Object.assign({},P));if(hist.length>30)hist.shift();fut=[];sDir=-1;undoLabel()}
+function restore(q){const re=q.aspect!==P.aspect||q.size!==P.size,rb=q.blockP!==P.blockP;const mv=q.seed!==P.seed||q.cx!==P.cx||q.cy!==P.cy;P=q;glide=null;if(mv)keyframe();
   if(re&&rec){P.aspect=curFrame.a;P.size=curFrame.s}
   syncUI();if(re&&!rec)resize();else if(rb)sizeGrid();layout2();undoLabel()}
 $("calm").onclick=()=>{push();for(const k of ["swirl","push","burst","drip","pull","chaos"])P[k]=0;syncUI()};
@@ -450,16 +471,11 @@ let layDirty=false;
 let cardUp=false;
 function rollCard(){cardUp=Math.random()*100<P.cardP;markT=0}
 // the void lands anywhere, edges included, and only now and then in the middle
-function placeVoid(){let x,y;do{x=5+Math.random()*90;y=5+Math.random()*90}while(Math.abs(x-50)<20&&Math.abs(y-50)<20&&Math.random()<.8);glide=[["cx",jerk(P.cx,x)],["cy",jerk(P.cy,y)]];glideT=performance.now()}
-// a hand jerking a fader: a wrong stab or two, a short hold after each, then home. X and Y each get their own.
-let glide=null,glideT=0;
-function jerk(a,z){const o=[];let t=Math.random()*90,from=a;const n=1+Math.floor(Math.random()*2.4);
-  for(let i=0;i<=n;i++){const to=i===n?Math.round(z):clamp(Math.round(z+(Math.random()-.5)*80*(1-i/(n+1))),5,95),d=110+Math.random()*170;o.push([t,d,from,to]);t+=d+40+Math.random()*130;from=to}
-  return o}
-function slideVoid(now){if(!glide)return;const t=now-glideT;let live=false;
-  for(const [k,s] of glide){let v=s[0][2];for(const [t0,d,a,z] of s){if(t<t0)break;const q=Math.min(1,(t-t0)/d);v=a+(z-a)*(1-(1-q)*(1-q))}
-    const e=s[s.length-1];if(t<e[0]+e[1])live=true;else v=e[3];P[k]=+v.toFixed(1);inputs[k].inp.value=P[k];inputs[k].show()}
-  layout2();if(!live)glide=null}
+function placeVoid(){let x,y;do{x=5+Math.random()*90;y=5+Math.random()*90}while(Math.abs(x-50)<20&&Math.abs(y-50)<20&&Math.random()<.8);x=Math.round(x);y=Math.round(y);
+  if(P.void&&Math.random()*100<P.dragP)glide={x:P.cx,y:P.cy,tx:x,ty:y,t:performance.now(),d:700+Math.random()*700};else{glide=null;P.cx=x;P.cy=y}}
+// on a few rolls it slides there in one smooth pull instead of dropping into place
+let glide=null;
+function slideVoid(now){if(!glide)return;const g=glide,q=Math.min(1,Math.max(0,(now-g.t)/g.d)),e=q*q*(3-2*q);P.cx=g.x+(g.tx-g.x)*e;P.cy=g.y+(g.ty-g.y)*e;if(q===1)glide=null;layout2()}
 $("layBtn").onclick=()=>{push();P.seed=1+Math.floor(Math.random()*1e6);placeVoid();syncUI();layout2();keyframe()};
 
 /* ---------- GL helpers ---------- */
@@ -701,7 +717,7 @@ function keyframe(){wantKey=true}
 $("hKey").onclick=keyframe;
 $("hBloom").onclick=()=>{bloomGrab=true};
 $("hCut").onclick=()=>{if(!still&&mot.mf&&MF.pool.length>1){rollClip();return}const pool=items.filter(i=>i.kind!=="photo"),i=still?-1:pool.indexOf(mot);if(!pool.length){say("Add a video or use the camera to have motion to cut to.");return}setMot(pool[(i+1)%pool.length])};
-addEventListener("keydown",e=>{if(e.metaKey||e.ctrlKey||e.altKey||e.repeat||/SELECT|TEXTAREA/.test(e.target.tagName))return;const b={k:"hKey",c:"hCut",b:"hBloom",r:"rand"}[e.key.toLowerCase()];if(e.key.toLowerCase()==="g"&&take&&!rec){grab();return}if(b)$(b).click()});
+addEventListener("keydown",e=>{if(e.metaKey||e.ctrlKey||e.altKey||e.repeat||(/SELECT|TEXTAREA/.test(e.target.tagName)||e.target.type==="text"))return;const b={k:"hKey",c:"hCut",b:"hBloom",r:"rand"}[e.key.toLowerCase()];if(e.key.toLowerCase()==="g"&&take&&!rec){grab();return}if(b)$(b).click()});
 
 /* ---------- drag to smear ---------- */
 const br={on:false,x:0,y:0,dx:0,dy:0};
@@ -911,32 +927,39 @@ function drawCard(x,w,h,u,st){
 /* ---------- specimen marks ---------- */
 const mk=document.createElement("canvas"),mkT=tex(gl.LINEAR);let markT=0;
 const pad=(n,l)=>String(Math.max(0,Math.round(n))).padStart(l,"0");
+// pencil: quick back-and-forth strokes along each strong vector, redrawn every time so they never sit still, with its length in pixels
+// jotted at the end. Drawn in a key color that the last shader turns to graphite on light ground and white pencil on dark
+function scratches(x,w,h,k,u,all){const R=q=>(Math.random()-.5)*q;x.save();if(P.rulers){x.beginPath();x.rect(28*u,22*u,w,h);x.clip()}x.strokeStyle=x.fillStyle="#f0f";x.lineCap=x.lineJoin="round";x.textBaseline="middle";x.textAlign="center";
+  for(const v of all){if(v.m<1.2)continue;const X=v.px*k,Y=v.py*k,a=Math.atan2(v.y,v.x)+R(.16),L=Math.min(190,34+v.m*5)*u,wd=Math.min(20,5+v.m*.8)*u,c=Math.cos(a),s=Math.sin(a),at=(l,o)=>[X+c*l-s*o,Y+s*l+c*o];
+    const n=6+Math.min(12,Math.round(v.m*.8)),bow=R(L*.5);x.lineWidth=(1.1+Math.random()*1.3)*u;let o=-wd*.6;
+    // one restless line, back and forth without lifting, each pass landing short or long; then a couple of loose strays
+    x.globalAlpha=.85;x.beginPath();{const f=at(R(L*.3),o);x.moveTo(f[0],f[1])}
+    for(let i=0;i<n;i++){const q=o+wd*1.2/n,far=!(i%2),t=at(far?L*(.72+Math.random()*.4):R(L*.45),q+R(9*u)),md=at(L*(.5+R(.3)),(o+q)/2+bow*.5+R(13*u));x.quadraticCurveTo(md[0],md[1],t[0],t[1]);o=q}x.stroke();
+    for(let i=0;i<3;i++){const z=L*Math.random()*.4,f=at(z,R(wd*2.2)),t=at(z+L*(.3+Math.random()*.6),R(wd*2.2)),md=at(z+L*.3,bow*.6+R(14*u));x.globalAlpha=.4+Math.random()*.5;x.lineWidth=(.8+Math.random()*1.8)*u;x.beginPath();x.moveTo(f[0],f[1]);x.quadraticCurveTo(md[0],md[1],t[0],t[1]);x.stroke()}
+    const e=at(L+30*u,R(8*u)),z=(23+Math.min(12,v.m*.4))*u;if(e[0]<z||e[1]<z||e[0]>w-z||e[1]>h-z)continue;
+    x.globalAlpha=1;x.save();x.translate(e[0],e[1]);x.rotate(R(.3));x.font=z+'px "Card Hand",cursive';x.fillText(v.m.toFixed(1),0,0);x.restore()}
+  x.restore()}
 function drawMarks(w,h){
   if(mk.width!==w||mk.height!==h){mk.width=w;mk.height=h}
   const x=mk.getContext("2d");x.clearRect(0,0,w,h);
   if(P.rulers||P.vlines){
     const k=w/W,u=S*k,ink=P.cWht,f=(s,b)=>{x.font=(b||700)+" "+s*u+'px "Martian Mono",ui-monospace,Menlo,monospace'};
     const st=vecStats(),m=26*u;x.lineWidth=1.5*u;x.strokeStyle=x.fillStyle=ink;
-    const by=h-m-12*u*2.1;x.textBaseline="middle";
     if(P.rulers){
     // ruler: one tick per 20 px, long tick per 100
     x.beginPath();for(let i=0;i*20*u<w;i++){const X=i*20*u,l=(i%5?5:12)*u;x.moveTo(X,0);x.lineTo(X,l)}
     for(let i=0;i*20*u<h;i++){const Y=i*20*u,l=(i%5?5:12)*u;x.moveTo(0,Y);x.lineTo(l,Y)}x.stroke();
     f(9,400);x.textBaseline="top";for(let i=2;i*100*u<w-60*u;i+=2)x.fillText(pad(i*100*S,4),i*100*u+4*u,8*u);
-    // stamped spec strip, knocked out so it stays legible over anything
+    // stamped spec strip, standing on the lower left corner and reading upward, knocked out so it stays legible over anything
     const d=new Date(),stamp=pad(d.getFullYear(),4)+"."+pad(d.getMonth()+1,2)+"."+pad(d.getDate(),2);
-    const t=[TYPES[P.type][0].toUpperCase(),"FR "+pad(tick%100000,5),"KEY "+pad(rolling,3),"BLK "+(1<<P.blockP),"VEC "+st.avg.toFixed(1).padStart(5,"0")];if(w>h*.9)t.push(stamp);
-    let fs=12;f(fs);const wide=s=>x.measureText(s).width+18*u;let tw=t.reduce((s,q)=>s+wide(q),0);if(tw>w-2*m){fs*=(w-2*m)/tw;f(fs)}
-    const bh=fs*u*2.1,by=h-m-bh;let bx=m;x.textBaseline="middle";
-    t.forEach((s,i)=>{const q=x.measureText(s).width+18*u*fs/12;x.fillStyle=i===0?P.cRed:P.cBlk;x.fillRect(bx,by,q,bh);x.fillStyle=i===0?P.cBlk:ink;x.fillText(s,bx+9*u*fs/12,by+bh*.54);bx+=q});
+    const t=[TYPES[P.type][0].toUpperCase(),"FR "+pad(tick%100000,5),"KEY "+pad(rolling,3),"BLK "+(1<<P.blockP),"VEC "+st.avg.toFixed(1).padStart(5,"0")];if(h>w*.9)t.push(stamp);
+    let fs=12;f(fs);const wide=s=>x.measureText(s).width+18*u;let tw=t.reduce((s,q)=>s+wide(q),0);if(tw>h-2*m){fs*=(h-2*m)/tw;f(fs)}
+    const bh=fs*u*2.1;let bx=0;x.save();x.translate(0,h);x.rotate(-Math.PI/2);x.textBaseline="middle";
+    t.forEach((s,i)=>{const q=x.measureText(s).width+18*u*fs/12;x.fillStyle=i===0?P.cRed:P.cBlk;x.fillRect(bx,0,q,bh);x.fillStyle=i===0?P.cBlk:ink;x.fillText(s,bx+9*u*fs/12,bh*.54);bx+=q});x.restore();
     // registration crosses
     x.strokeStyle=ink;x.beginPath();for(const [X,Y] of [[w-m,m],[w-m,h-m]]){x.moveTo(X-9*u,Y);x.lineTo(X+9*u,Y);x.moveTo(X,Y-9*u);x.lineTo(X,Y+9*u)}x.stroke();
     }
-    // leader lines on the strongest vectors, labelled with their length in pixels
-    x.textBaseline="middle";f(11);if(P.vlines)for(const v of st.top){const X=v.px*k,Y=v.py*k,n=v.m,L=Math.min(150,34+n*3)*u,ax=v.x/n,ay=v.y/n,ex=X+ax*L,ey=Y+ay*L;
-      if(ey>by-14*u||ey<m||ex<m||ex>w-m)continue;
-      x.strokeStyle=P.cYel;x.beginPath();x.moveTo(X,Y);x.lineTo(ex,ey);x.stroke();x.fillStyle=P.cYel;x.fillRect(X-3*u,Y-3*u,6*u,6*u);
-      const s=v.m.toFixed(1),q=x.measureText(s).width+10*u,lx=clamp(ax<0?ex-q:ex,0,w-q);x.fillRect(lx,ey-9*u,q,18*u);x.fillStyle=P.cBlk;x.fillText(s,lx+5*u,ey+u)}
+    if(P.vlines)scratches(x,w,h,k,u,st.all);
   }
   if(P.card&&cardUp)drawCard(x,w,h,S*w/W,vecStats());
   gl.bindTexture(gl.TEXTURE_2D,mkT);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);
@@ -996,6 +1019,10 @@ $("sens").addEventListener("input",()=>{$("sensVal").textContent=$("sens").value
 $("vol").addEventListener("input",()=>{$("volVal").textContent=$("vol").value+"%";if(A.gain&&tv.paused)A.gain.gain.value=$("vol").value/100});
 $("bpm").addEventListener("input",()=>{$("bpmVal").textContent=$("bpm").value+" BPM"});
 $("everyN").addEventListener("input",()=>{A.count=0});
+// every snare presses Undo. When there is nothing left to undo it walks forward again, so the accent keeps going
+let snareT=0;
+function snareHit(){const d=$("snareDot");d.classList.add("hit");clearTimeout(snareT);snareT=setTimeout(()=>d.classList.remove("hit"),90);
+  if(!$("snare").checked||!(hist.length||fut.length))return;if(sDir<0?!hist.length:!fut.length)sDir=-sDir;acc=Math.max(acc,1);$(sDir<0?"undo":"redo").click()}
 let kickT=0,autoLast=0,jolt=0;
 function beat(){jolt=1;acc=Math.max(acc,1); // draw it on the very next frame
   const d=$("kickDot");d.classList.add("hit");clearTimeout(kickT);kickT=setTimeout(()=>d.classList.remove("hit"),90);
@@ -1015,13 +1042,15 @@ const EARS=`registerProcessor("ears",class extends AudioWorkletProcessor{
   constructor(){super();const f=sampleRate;
     const bq=(type,fc)=>{const w=2*Math.PI*fc/f,c=Math.cos(w),al=Math.sin(w)/1.414,a0=1+al,k=type==="lp"?(1-c)/2:(1+c)/2;return{b0:k/a0,b1:(type==="lp"?2*k:-2*k)/a0,b2:k/a0,a1:-2*c/a0,a2:(1-al)/a0,x1:0,x2:0,y1:0,y2:0}};
     this.kl=[bq("lp",150),bq("lp",150)];this.vb=[bq("hp",140),bq("hp",140),bq("lp",3200)];
+    this.sm=[bq("hp",500),bq("hp",500),bq("lp",2200),bq("lp",2200)];this.sh=[bq("hp",3500),bq("hp",3500)];this.ss=.5;this.sw=0;this.sn=0;this.sv=[0,0,0];this.pm=-60;this.ph=-60;this.sH=[0,1,2].map(()=>new Float32Array(Math.round(.055*f/128)).fill(1e-10));this.si=0;
     this.me=0;this.ks=.38;this.vs=.5;this.env=0;this.hist=new Float32Array(Math.ceil(.09*f/128)).fill(-90);this.hi=0;this.avg=-70;this.peak=-70;this.wait=0;
     this.dec=Math.max(1,Math.round(f/12000));this.fr=f/this.dec;this.n=Math.round(this.fr*.045);this.buf=new Float32Array(this.n);this.bi=0;this.di=0;this.floor=-60;this.low=0;this.run=0;this.hold=0;this.on=false;
     this.port.onmessage=e=>Object.assign(this,e.data)}
   bq(q,x){const y=q.b0*x+q.b1*q.x1+q.b2*q.x2-q.a1*q.y1-q.a2*q.y2;q.x2=q.x1;q.x1=x;q.y2=q.y1;q.y1=y;return y}
   mix(inp,i){let s=0;for(const c of inp)s+=c[i];return inp.length?s/inp.length:0}
-  process(ins){const N=128;let e=0,mid=0;
-    for(let i=0;i<N;i++){const y=this.bq(this.kl[1],this.bq(this.kl[0],this.mix(ins[0],i)));e+=y*y}
+  process(ins){const N=128;let e=0,mid=0,sm=0,sh=0;
+    for(let i=0;i<N;i++){const x=this.mix(ins[0],i),y=this.bq(this.kl[1],this.bq(this.kl[0],x));e+=y*y;let a=x,b=x;for(const q of this.sm)a=this.bq(q,a);for(const q of this.sh)b=this.bq(q,b);sm+=a*a;sh+=b*b}
+    this.snare([sm/N,sh/N,e/N],N/sampleRate);
     // kick: a quick jump in the low end, stronger than anything in the speech range, measured against the last 90 ms and against what the track has been doing
     this.env+=(e/N-this.env)*.3;const L=10*Math.log10(this.env+1e-10),s=this.ks,dt=N/sampleRate;let mn=0;for(const h of this.hist)mn=Math.min(mn,h);
     this.hist[this.hi]=L;this.hi=(this.hi+1)%this.hist.length;this.peak=Math.max(L,this.peak-dt*4);this.wait-=dt;
@@ -1029,6 +1058,12 @@ const EARS=`registerProcessor("ears",class extends AudioWorkletProcessor{
     this.avg+=(L-this.avg)*dt/.35;
     for(let i=0;i<N;i++){const x=this.mix(ins[1],i);let y=x;for(const q of this.vb)y=this.bq(q,y);mid+=y*y;this.low+=x*x;if(++this.di>=this.dec){this.di=0;this.buf[this.bi++]=y;if(this.bi>=this.n){this.voice();this.bi=0}}}
     this.me+=(mid/N-this.me)*.3;return true}
+  // snare: noise that jumps up in the middle and the top at the same moment, about as strong as the track's other snares.
+  // a hat has little in the middle, a kick has too much underneath, and speech rises too slowly. Limits were fitted on recorded kits
+  snare(e,dt){const X=[],J=[],s=this.ss-.5,lg=Math.log10;for(let z=0;z<3;z++){const v=this.sv[z]+=(e[z]-this.sv[z])*.35,h=this.sH[z];h[this.si]=v+1e-10;let m=1;for(const q of h)m=Math.min(m,q);J[z]=10*lg((v+1e-10)/m);X[z]=10*lg(Math.max(1e-10,v-m))}
+    this.si=(this.si+1)%this.sH[0].length;const [m,h,k]=X;this.pm=Math.max(m,this.pm-dt*2);this.ph=Math.max(h,this.ph-dt*2);this.sw-=dt;
+    const up=J[0]>4.4-5*s&&J[1]>11.2-12*s&&m>this.pm-Math.max(1,2.7+6*s)&&h>this.ph-Math.max(2,6.2+10*s)&&m-h>-7.2&&m-h<17.2&&k-m<9.5&&m>-50-16*s;
+    this.sn=up?this.sn+1:0;if(this.sn>=3&&this.sw<=0){this.sw=.12;this.port.postMessage({snare:1})}}
   // voice: louder than the room, and with the steady pitch of vocal cords (75 to 420 Hz)
   voice(){const b=this.buf,n=this.n,T=n/this.fr;let e=0;for(const v of b)e+=v*v;const db=10*Math.log10(e/n+1e-10);let best=0;
     const lowDb=10*Math.log10(this.low/(n*this.dec)+1e-10);this.low=0;
@@ -1042,10 +1077,10 @@ const EARS=`registerProcessor("ears",class extends AudioWorkletProcessor{
 function listen(){
   if(!A.ctx.audioWorklet)return;const u=URL.createObjectURL(new Blob([EARS],{type:"text/javascript"}));
   A.ctx.audioWorklet.addModule(u).then(()=>{const e=A.ears=new AudioWorkletNode(A.ctx,"ears",{numberOfInputs:2,numberOfOutputs:1});A.an.connect(e,0,0);A.vad.connect(e,0,1);e.connect(A.ctx.destination);
-    e.port.onmessage=m=>{if("voice" in m.data)A.voice=m.data.voice;else{A.count2++;beat()}};tune()}).catch(x=>console.error(x));
+    e.port.onmessage=m=>{if("voice" in m.data)A.voice=m.data.voice;else if(m.data.snare)snareHit();else{A.count2++;beat()}};tune()}).catch(x=>console.error(x));
 }
-function tune(){if(A.ears)A.ears.port.postMessage({ks:$("sens").value/100,vs:$("vsens").value/100})}
-$("sens").addEventListener("input",tune);$("vsens").addEventListener("input",()=>{$("vsensVal").textContent=$("vsens").value;tune()});
+function tune(){if(A.ears)A.ears.port.postMessage({ks:$("sens").value/100,vs:$("vsens").value/100,ss:$("snsens").value/100})}
+$("sens").addEventListener("input",tune);$("snsens").addEventListener("input",()=>{$("snsensVal").textContent=$("snsens").value;tune()});$("vsens").addEventListener("input",()=>{$("vsensVal").textContent=$("vsens").value;tune()});
 
 /* ---------- saving ---------- */
 let dl=null;
@@ -1144,7 +1179,7 @@ $("rec").onclick=()=>{
 };
 
 /* ---------- remembering the last session, in this browser only ---------- */
-const LS="datamosher.v1",UI=["punch","vsens","amt","randType","randLay","randCol","kickDo","everyN","sens","vol","autoBg","autoDo","autoN","bpm","vidSound","camMic","recAudio","recFps","expK"];
+const LS="datamosher.v1",UI=["snare","snsens","punch","vsens","amt","randType","randLay","randCol","kickDo","everyN","sens","vol","autoBg","autoDo","autoN","bpm","vidSound","camMic","recAudio","recFps","expK"];
 let dbP=null,forgetting=false,saveT=0,saveWait=0,saving=false,sid=Date.now(),lastLS="";
 const db=()=>dbP||(dbP=new Promise((ok,no)=>{const q=indexedDB.open("datamosher",1);q.onupgradeneeded=()=>q.result.createObjectStore("kv");q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error)}));
 async function kv(mode,fn){const d=await db();return new Promise((ok,no)=>{const t=d.transaction("kv",mode),q=fn(t.objectStore("kv"));t.oncomplete=()=>ok(q&&q.result);t.onerror=t.onabort=()=>no(t.error)})}
@@ -1161,13 +1196,39 @@ function cleanP(p){const o=Object.assign({},DEF);
   for(const k of YK)if(!/^#[0-9a-f]{6}$/i.test(o[k]))o[k]=DEF[k];
   if(!YK.includes("y"+o.yi))o.yi=0;o.cYel=o["y"+o.yi];
   if(p&&p.void===undefined&&p.vsize===0)o.void=0; // zero used to be how it was turned off
-  o.rev=DEF.rev;if(!TYPES[o.type])o.type=DEF.type;
+  o.cx=clamp(+o.cx||0,0,100);o.cy=clamp(+o.cy||0,0,100);o.rev=DEF.rev;if(!TYPES[o.type])o.type=DEF.type;
   for(const k of SEL)if($(k).tagName==="SELECT"&&![...$(k).options].some(q=>q.value===o[k]))o[k]=DEF[k];
   return o}
-function setUI(u){for(const i of UI){const e=$(i),v=(u||{})[i];if(v===undefined)continue;if(e.type==="checkbox"){if(e.checked!==!!v){e.checked=!!v;e.dispatchEvent(new Event("change"))}}else{e.value=v;if(e.type==="range")e.dispatchEvent(new Event("input"))}}}
+function setUI(u){for(const i of UI){const e=$(i),v=(u||{})[i];if(v===undefined)continue;if(e.tagName==="SELECT"&&![...e.options].some(o=>o.value===v))continue;if(e.type==="checkbox"){if(e.checked!==!!v){e.checked=!!v;e.dispatchEvent(new Event("change"))}}else{e.value=v;if(e.type==="range")e.dispatchEvent(new Event("input"))}}}
 const readLS=k=>{try{const d=JSON.parse(localStorage.getItem(k));return d&&d.P?d:null}catch(e){return null}};
 function loadControls(){mine=readLS(LSD);$("clearDef").disabled=!mine;if(mine)$("defMsg").textContent="Reset all goes back to your saved defaults.";const d=readLS(LS)||mine;if(!d)return;P=cleanP(d.P);setUI(d.u);
   if(mine&&mine.P.y0===undefined){mine.P=cleanP(mine.P);if(mine.P.y1===DEF.y1)mine.P.y1=P.y1}}
+/* looks: named settings kept as small files in one folder */
+const LK={dir:null,ok:false,sure:""},lkSay=t=>{$("lookMsg").textContent=t},lkCan=!!window.showDirectoryPicker;
+const lkName=()=>$("lookName").value.replace(/[\\/:*?"<>|\x00-\x1f]/g," ").replace(/\s+/g," ").replace(/^[. ]+|[. ]+$/g,"").slice(0,60);
+function lkUI(names){$("lookDir").textContent=!lkCan?"Load a settings file":!LK.dir?"Choose settings folder":LK.ok?"Change settings folder":"Reconnect "+LK.dir.name;if(!names)return;
+  const l=$("lookList"),was=l.value;l.textContent="";for(const n of names.length?names:[""]){const o=document.createElement("option");o.value=n;o.textContent=n||(LK.ok?"No saved settings yet":"Reconnect to see them");l.appendChild(o)}
+  if(names.includes(was))l.value=was;$("lookLoad").disabled=!names.length}
+async function lkScan(ask){if(!LK.dir)return false;try{let p=LK.dir.queryPermission?await LK.dir.queryPermission({mode:"readwrite"}):"granted";if(p!=="granted"&&ask)p=await LK.dir.requestPermission({mode:"readwrite"});LK.ok=p==="granted";
+    if(!LK.ok){lkUI([]);return false}const n=[];for await(const [k,h] of LK.dir.entries())if(h.kind==="file"&&/\.json$/i.test(k)&&k[0]!==".")n.push(k.slice(0,-5));n.sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));lkUI(n);return true}
+  catch(e){LK.ok=false;lkUI([]);lkSay("That folder can't be reached. It may have been moved. Choose it again.");LK.dir=null;lkUI();return false}}
+async function lkPick(){let h;try{h=await window.showDirectoryPicker({id:"looks",mode:"readwrite",startIn:"documents"})}catch(e){if(e.name!=="AbortError")lkSay("The browser wouldn't open that folder. Try making a new one inside Documents.");return false}
+  LK.dir=h;put("looks",h);const ok=await lkScan(true);if(ok)lkSay("Looks are kept in "+h.name+".");return ok}
+$("lookDir").onclick=async()=>{if(!lkCan){$("lookFile").click();return}if(LK.dir&&!LK.ok){if(await lkScan(true))lkSay("Connected to "+LK.dir.name+".");return}lkPick()};
+$("lookName").addEventListener("input",()=>{LK.sure=""});$("lookName").addEventListener("keydown",e=>{if(e.key==="Enter")$("lookSave").click()});
+$("lookSave").onclick=async()=>{const n=lkName();if(!n){lkSay("Type a name first.");$("lookName").focus();return}
+  const body=JSON.stringify({app:"datamosher",P:Object.assign({},P),u:getUI()},null,1);
+  if(!lkCan){save(new Blob([body],{type:"application/json"}),n+".json",lkSay,false);return}
+  if(!LK.dir){if(!await lkPick())return}else if(!await lkScan(true))return;
+  if([...$("lookList").options].some(o=>o.value.toLowerCase()===n.toLowerCase())&&LK.sure!==n){LK.sure=n;lkSay("There's already a look called "+n+". Press Save again to replace it.");return}
+  LK.sure="";try{const w=await(await LK.dir.getFileHandle(n+".json",{create:true})).createWritable();await w.write(body);await w.close();await lkScan();$("lookList").value=n;lkSay("Saved "+n+" in "+LK.dir.name+".")}catch(e){lkSay("Couldn't write to "+LK.dir.name+". Try choosing the folder again.")}};
+async function lkUse(f,n){try{if(f.size>2e5)throw 0;const d=JSON.parse(await f.text());if(!d||typeof d.P!=="object"||!d.P||!("follow" in d.P))throw 0;push();restore(cleanP(d.P));if(d.u&&typeof d.u==="object")setUI(d.u);autoLast=performance.now();keyframe();lkSay("Loaded "+n+". Undo goes back.");$("lookName").value=n}
+  catch(e){lkSay(n+" isn't a settings file from here.")}}
+$("lookLoad").onclick=async()=>{const n=$("lookList").value;if(!n||!LK.dir)return;let f;try{f=await(await LK.dir.getFileHandle(n+".json")).getFile()}catch(e){await lkScan();lkSay(n+" isn't in the folder any more.");return}lkUse(f,n)};
+$("lookFile").addEventListener("change",e=>{const f=e.target.files[0];e.target.value="";if(f)lkUse(f,f.name.replace(/\.json$/i,""))});
+if(!lkCan){$("lookList").parentNode.style.display="none";lkSay("This browser can't keep a folder open, so Save downloads a small file and the button above loads one back. Chrome can use a folder.")}
+addEventListener("focus",()=>{if(LK.ok)lkScan()});
+get("looks").then(h=>{if(h&&lkCan){LK.dir=h;lkScan()}else lkUI()});
 $("saveDef").onclick=()=>{const d={P:Object.assign({},P),u:getUI()};try{localStorage.setItem(LSD,JSON.stringify(d))}catch(e){$("defMsg").textContent="This browser wouldn't save them.";return}mine=d;$("clearDef").disabled=false;$("defMsg").textContent="Saved. Reset all and double-clicking a slider now go back to these."};
 $("clearDef").onclick=()=>{try{localStorage.removeItem(LSD)}catch(e){}mine=null;$("clearDef").disabled=true;$("defMsg").textContent="Your defaults are cleared. Press Reset all to go back to the original ones."};
 $("copySet").onclick=()=>navigator.clipboard.writeText(JSON.stringify({P,u:getUI()})).then(()=>{$("defMsg").textContent="Settings copied. Paste them into the chat with Claude to make them the site's defaults."},()=>{$("defMsg").textContent="The browser blocked copying."});
