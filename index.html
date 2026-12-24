@@ -95,7 +95,8 @@ input[type=color]{width:100%;height:32px;padding:0;border:1.5px solid var(--line
   <button id="fullBtn" style="width:100%;margin-bottom:10px" title="Key: F">Full screen picture</button>
   <label id="drop" class="btn" for="file" tabindex="0">Drop photos or videos, or tap to add</label>
   <input id="file" type="file" accept="image/*,video/*,.mov,.mp4,.m4v,.webm" multiple hidden>
-  <div class="row" id="folderRow"><button id="folderBtn">Choose folder</button><button id="shuffle" disabled>Shuffle</button></div>
+  <div class="row" id="folderRow"><button id="folderBtn">Choose folder</button><button id="shuffle" disabled>Shuffle</button><button id="clearPh" disabled>Clear</button></div>
+  <label class="chk" id="subRow" style="display:none"><input type="checkbox" id="subDirs"> <span id="subTxt">Include folders inside it</span></label>
   <button id="reBtn" style="width:100%;display:none">Reconnect folder</button>
   <input id="folder" type="file" webkitdirectory multiple hidden>
   <p class="hint" id="folderMsg">Fills the picture row with random photos from a folder. Randomize deals new ones too.</p>
@@ -632,7 +633,7 @@ function keepLast(o){const d=dims(o);if(o.kind==="camera"||!d[0]||!d[1])return;c
   try{b.el.width=Math.round(d[0]*k);b.el.height=Math.round(d[1]*k);b.el.getContext("2d").drawImage(o.el,0,0,b.el.width,b.el.height)}catch(e){BK.ok=false;return}b.stamp=-1;b.zoom=o.kind==="photo"?picZoom:100;BK.name=o.name;BK.folder=!!o.folder;BK.ok=true}
 let picZoom=100;
 const forgetLast=n=>{if(BK.name===n){BK.ok=BK.flip=false;picDirty=true;keyframe()}};
-function setPic(it){if(pic&&pic!==it)keepLast(pic);BK.flip=false;picZoom=P.zoom;pic=it;if(still)mot=it;it.stamp=-1;picDirty=true;wake(it);applyVidSound();if(P.aspect==="orig"&&!rec)resize();else keyframe();paintBins()}
+function setPic(it){if(pic&&pic!==it)keepLast(pic);BK.flip=false;picZoom=P.zoom;pic=it;it.shownAt=performance.now();if(it.folder){recent.push(it.name);while(recent.length>Math.min(20,pool.length>>1))recent.shift()}if(still)mot=it;it.stamp=-1;picDirty=true;wake(it);applyVidSound();if(P.aspect==="orig"&&!rec)resize();else keyframe();paintBins()}
 // changing the motion clip never refreshes the picture: that is the datamosh cut
 function setMot(it){still=false;mot=it;it.stamp=-1;primed=0;wake(it);applyVidSound();paintBins()}
 function wake(it){if(it.el.tagName==="VIDEO"&&playing){const p=it.el.play();if(p&&p.catch)p.catch(()=>{})}}
@@ -675,13 +676,23 @@ $("folderBtn").onclick=async()=>{
   useDir(h,true)};
 $("reBtn").onclick=async()=>{let ok="denied";try{ok=await dirH.requestPermission({mode:"read"})}catch(e){}
   if(ok==="granted")useDir(dirH,false);else $("folderMsg").textContent="The browser didn't allow the folder. Your saved photos still work."};
-async function listDir(h,want=isPhoto){const out=[],walk=async(d,depth)=>{for await(const e of d.values()){if(out.length>=20000)return;if(e.kind==="file"){if(want(e.name))out.push(e)}else if(depth<6&&!e.name.startsWith("."))await walk(e,depth+1)}};await walk(h,0);return out}
+async function listDir(h,want=isPhoto,at){const out=[],walk=async(d,depth)=>{for await(const e of d.values()){if(out.length>=20000)return;if(e.kind==="file"){if(want(e.name)){out.push(e);if(at)at.set(e,depth)}}else if(depth<6&&!e.name.startsWith("."))await walk(e,depth+1)}};await walk(h,0);return out}
+// the photos to use from a folder: only those lying in it, unless asked for the folders inside too (or there are none on top),
+// and a copy of the same picture counts once
+const FD={inside:0,twins:0,subs:false},plain=n=>n.toLowerCase().replace(/\.[a-z0-9]+$/,"").replace(/( copy( \d+)?| ?\(\d+\)| \d)$/,"").trim();
+async function pick(all,depth,size){const top=all.filter(e=>!depth(e)),deep=all.length-top.length;FD.inside=top.length?deep:0;FD.subs=top.length>0&&$("subDirs").checked;const l=top.length&&!FD.subs?top:all;
+  const g=new Map();for(const e of l){const k=plain(e.name);g.has(k)?g.get(k).push(e):g.set(k,[e])}const out=[];
+  for(const v of g.values()){if(v.length<2){out.push(v[0]);continue}const seen=new Set();for(const e of v){let z;try{z=await size(e)}catch(x){z=e.name}if(!seen.has(z)){seen.add(z);out.push(e)}}}
+  FD.twins=l.length-out.length;return out}
+async function gather(h){const at=new Map(),all=await listDir(h,isPhoto,at);return pick(all,e=>at.get(e),async e=>(await e.getFile()).size)}
+function folderSay(lead){$("folderMsg").textContent=lead+(FD.twins?" Skipped "+FD.twins+(FD.twins===1?" duplicate.":" duplicates."):"");$("subRow").style.display=FD.inside?"":"none";$("subTxt").textContent="Include "+FD.inside+(FD.inside===1?" photo":" photos")+" from folders inside it";$("clearPh").disabled=!pool.length&&!items.some(i=>i.folder)}
+$("subDirs").addEventListener("change",async()=>{if(!dirH){folderSay("Choose the folder again to change this.");return}useDir(dirH,true)});
 // fresh: a newly picked folder deals photos at once; otherwise the row stays and only the deck grows
 async function useDir(h,fresh){
-  $("folderMsg").textContent="Reading folder.";let l=[];try{l=await listDir(h)}catch(e){$("folderMsg").textContent="Couldn't open that folder. Your saved photos still work.";return}
+  $("folderMsg").textContent="Reading folder.";let l=[];try{l=await gather(h)}catch(e){$("folderMsg").textContent="Couldn't open that folder. Your saved photos still work.";return}
   if(!l.length){$("folderMsg").textContent="No photos in that folder.";return}
   if(fresh){skip.clear();saveSkip()}dirH=h;$("reBtn").style.display="none";setPool(l,h.name||"folder");
-  if(fresh){put("handle",h);await deal();poolSoon(h)}else{prune(pool);$("shuffle").disabled=false;$("folderMsg").textContent="Connected to "+folderName+": "+pool.length+" photos.";readHand()}
+  if(fresh){put("handle",h);await deal();poolSoon(h)}else{prune(pool);$("shuffle").disabled=false;folderSay("Connected to "+folderName+": "+pool.length+" photos.");readHand()}
 }
 // keep in step with the folder itself: photos you take out leave the row and the deck, new ones join the deck
 const SK="datamosher.skip";let skip=new Set();try{skip=new Set(JSON.parse(localStorage.getItem(SK))||[])}catch(e){}
@@ -694,21 +705,26 @@ function prune(l){const have=new Set(l.map(e=>e.name)),gone=items.filter(i=>i.fo
   for(const i of gone){gl.deleteTexture(i.t);i.el.width=i.el.height=0}return gone.length}
 async function rescan(){
   if(scanning||dealing||!ready||rec)return;scanning=true;
-  try{if(dirH&&dirH.queryPermission&&pool.length&&pool[0].getFile&&await dirH.queryPermission({mode:"read"})==="granted"){const l=await listDir(dirH),k=nameKey(l);
+  try{if(dirH&&dirH.queryPermission&&pool.length&&pool[0].getFile&&await dirH.queryPermission({mode:"read"})==="granted"){const l=await gather(dirH),k=nameKey(l);
       if(k!==listed&&l.length){listed=k;pool=wanted(l);deck=[];prune(pool);if(BK.folder&&!pool.some(e=>e.name===BK.name))forgetLast(BK.name);if(hand&&hand.got.some(g=>!pool.some(e=>e.name===g[1]))||!hand)readHand();poolSoon(dirH);
-        $("folderMsg").textContent="Folder changed: "+pool.length+" photos in "+folderName+" now."}}
+        folderSay("Folder changed: "+pool.length+" photos in "+folderName+" now.")}}
     if(MF.dir&&MF.pool.length&&MF.pool[0].getFile&&await MF.dir.queryPermission({mode:"read"})==="granted"){const l=await listDir(MF.dir,isClip);if(l.length&&nameKey(l)!==MF.listed){MF.listed=nameKey(l);MF.pool=l;MF.deck=[];if(MF.next&&!l.some(e=>e.name===MF.next[1].name))readClip();mfSay("Folder changed: "+l.length+" clips in "+MF.name+" now.")}}
   }catch(e){}scanning=false}
 addEventListener("focus",rescan);document.addEventListener("visibilitychange",()=>{if(!document.hidden)rescan()});
 function setPool(l,name){listed=nameKey(l);l=wanted(l);pool=l;deck=[];hand=null;handJob++;folderName=name}
 $("shuffle").onclick=()=>deal();
-$("folder").addEventListener("change",e=>{
+$("clearPh").onclick=async()=>{pool=[];deck=[];hand=null;handJob++;dirH=null;listed="";recent.length=0;skip.clear();saveSkip();clearTimeout(poolT);BK.ok=BK.flip=false;FD.inside=FD.twins=0;$("subDirs").checked=false;del("handle");del("pool");
+  const gone=items.filter(i=>i.folder);items=items.filter(i=>!i.folder);if(!items.some(i=>i.kind==="photo")){const ph=JSON.parse(src("photos"));for(const n of ["coffee","moon","rocket"])addItem(await load(ph[n]),"Sample: "+n,"photo")}
+  if(!items.includes(pic))setPic(items.find(i=>i.kind==="photo"));BK.ok=false;for(const i of gone){gl.deleteTexture(i.t);i.el.width=i.el.height=0}
+  $("reBtn").style.display="none";$("shuffle").disabled=true;paintBins();folderSay("Cleared. Choose a folder to start again. Nothing was deleted from your computer.")};
+$("folder").addEventListener("change",async e=>{
   const all=[...e.target.files].filter(f=>!f.name.startsWith("."));e.target.value="";if(!all.length)return;
   const ph=all.filter(f=>/^image\/(?!svg)/.test(f.type)||/\.(heic|heif|jpe?g|png|webp|gif|avif)$/i.test(f.name));
   if(!ph.length){$("folderMsg").textContent="No photos in that folder.";return}
-  skip.clear();saveSkip();dirH=null;$("reBtn").style.display="none";setPool(ph,(ph[0].webkitRelativePath||"").split("/")[0]||"folder");put("handle",null);deal().then(()=>poolSoon(null));
+  skip.clear();saveSkip();dirH=null;$("reBtn").style.display="none";setPool(await pick(ph,f=>(f.webkitRelativePath||"").split("/").length-2>0?1:0,async f=>f.size),(ph[0].webkitRelativePath||"").split("/")[0]||"folder");put("handle",null);deal().then(()=>poolSoon(null));
 });
-function draw(){if(!deck.length){deck=pool.slice();for(let i=deck.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[deck[i],deck[j]]=[deck[j],deck[i]]}}return deck.pop()}
+const recent=[];
+function draw(){if(!deck.length){deck=pool.slice();for(let i=deck.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[deck[i],deck[j]]=[deck[j],deck[i]]}const late=deck.filter(e=>recent.includes(e.name));if(late.length<deck.length)deck=late.concat(deck.filter(e=>!recent.includes(e.name)))}return deck.pop()}
 const openPhoto=async e=>{let f=e;if(e.getFile)try{f=await e.getFile()}catch(x){return null}const c=await decode(f);return c&&[c,f.name,f]};
 const decode=f=>new Promise(r=>{const u=URL.createObjectURL(f),i=new Image(),end=x=>{URL.revokeObjectURL(u);r(x)};i.onload=()=>{let c=null;try{c=shrink(i)}catch(e){}end(c)};i.onerror=()=>end(null);i.src=u});
 // the next hand is read in the background, so Shuffle and Randomize can swap photos instantly
@@ -726,7 +742,7 @@ function playHand(){
   const fresh=got.map(([c,n,f])=>{const it=addItem(c,n,"photo",f);it.folder=true;return it});
   items=fresh.concat(items.filter(i=>!old.includes(i)&&!fresh.includes(i)));
   setPic(fresh[0]);dropDemo();for(const i of old){gl.deleteTexture(i.t);if(i.folder)i.el.width=i.el.height=0}
-  $("folderMsg").textContent=got.length+" of "+pool.length+" photos from "+folderName+(bad?". Skipped "+bad+" this browser can't read":"")+".";
+  folderSay(pool.length+" photos in "+folderName+". Each one shows once before any repeat."+(bad?" Skipped "+bad+" this browser can't read.":""));
   readHand();
 }
 async function deal(){
@@ -737,8 +753,9 @@ async function deal(){
 }
 // Randomize: deal the next hand, or jump to another photo in the row if rolls come faster than photos load
 function rollPhoto(){
-  if(dealing||!pool.length)return;if(hand){playHand();return}
-  const o=items.filter(i=>i.folder&&i!==pic);if(o.length)setPic(o[Math.floor(Math.random()*o.length)]);
+  if(dealing||!pool.length)return;const nw=items.filter(i=>i.folder&&!i.shownAt&&i!==pic);if(nw.length){setPic(nw[Math.floor(Math.random()*nw.length)]);return}if(hand){playHand();return}
+  // the row was all shown and the next one is still loading: the one seen longest ago
+  const o=items.filter(i=>i.folder&&i!==pic).sort((a,b)=>(a.shownAt||0)-(b.shownAt||0));if(o.length)setPic(o[0]);
 }
 let cam=null;
 function stopCam(){if(cam){cam.getTracks().forEach(t=>t.stop());cam=null}if(A.raw){try{A.raw.disconnect()}catch(e){}A.raw=null}if(A.rawS){A.rawS.getTracks().forEach(t=>t.stop());A.rawS=null}if(A.mic){try{A.mic.disconnect()}catch(e){}A.mic=null}$("camBtn").textContent="Use camera"}
@@ -1334,7 +1351,7 @@ $("rec").onclick=()=>{
 };
 
 /* ---------- remembering the last session, in this browser only ---------- */
-const LS="datamosher.v1",UI=["layBeat","layN","snare","snsens","punch","vsens","amt","randType","randLay","randCol","kickDo","everyN","sens","vol","autoBg","autoDo","autoN","bpm","vidSound","camMic","recAudio","recFps","expK"];
+const LS="datamosher.v1",UI=["subDirs","layBeat","layN","snare","snsens","punch","vsens","amt","randType","randLay","randCol","kickDo","everyN","sens","vol","autoBg","autoDo","autoN","bpm","vidSound","camMic","recAudio","recFps","expK"];
 let dbP=null,forgetting=!!WATCH,saveT=0,saveWait=0,saving=false,sid=Date.now(),lastLS="";
 const db=()=>dbP||(dbP=new Promise((ok,no)=>{const q=indexedDB.open("datamosher",1);q.onupgradeneeded=()=>q.result.createObjectStore("kv");q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error)}));
 async function kv(mode,fn){const d=await db();return new Promise((ok,no)=>{const t=d.transaction("kv",mode),q=fn(t.objectStore("kv"));t.oncomplete=()=>ok(q&&q.result);t.onerror=t.onabort=()=>no(t.error)})}
