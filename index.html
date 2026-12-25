@@ -17,11 +17,11 @@ body{background:var(--bg);color:var(--ink);font:13px/1.4 "Martian Mono",ui-monos
 #view{touch-action:none;cursor:crosshair;background:#101213;display:block}
 #stage:fullscreen{background:#000;padding:0;gap:0}#stage:fullscreen #take{display:none!important}#stage:fullscreen #view{display:block!important;visibility:visible!important}#stage.idle:fullscreen #view{cursor:none}
 body.watch #panel,body.watch #take{display:none!important}body.watch{background:#000;overflow:hidden}body.watch #stage{position:fixed;inset:0;width:auto;height:auto;max-height:none;min-height:0;background:#000;padding:0;gap:0;border:0}body.watch #stage.idle #view{cursor:none}
-#wStart{position:fixed;inset:0;z-index:20;background:#000;color:var(--ink);display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-end;gap:14px;padding:clamp(20px,5vw,64px)}#wStart[hidden]{display:none}
+#wStart{position:fixed;inset:0;z-index:20;background:#000 center/cover no-repeat;color:var(--ink);display:flex;align-items:flex-end;cursor:pointer}#wBox{background:#101213;display:flex;flex-direction:column;align-items:flex-start;gap:14px;padding:clamp(20px,3vw,40px)}#wStart[hidden]{display:none}
 #wStart h2{font-size:clamp(20px,3.6vw,48px);text-transform:uppercase;font-weight:800;line-height:1;letter-spacing:-.02em;margin:0;padding:0;border:0;color:var(--ink);overflow-wrap:anywhere;max-width:24ch}#wStart p{margin:0;color:var(--mute);max-width:46ch}
 #wStart button{font-size:16px;padding:16px 34px;background:var(--red);border-color:var(--red);color:#101213;font-weight:800}#wStart button:disabled{background:none;color:var(--mute);border-color:var(--line)}#wStart button:not(:disabled):hover{background:var(--ink);border-color:var(--ink)}
 /* a small frame on somebody's page: everything shrinks so Play is always in view */
-@media (max-height:300px),(max-width:360px){#wStart{gap:8px;padding:12px}#wStart h2{font-size:clamp(16px,min(6vw,12vh),26px)}#wStart p{font-size:11px;line-height:1.3}#wStart button{font-size:14px;padding:8px 22px}#wArtist,#wMore{display:none}}
+@media (max-height:300px),(max-width:360px){#wBox{gap:8px;padding:12px}#wStart h2{font-size:clamp(16px,min(6vw,12vh),26px)}#wStart p{font-size:11px;line-height:1.3}#wStart button{font-size:14px;padding:8px 22px}#wArtist,#wMore{display:none}}
 /* the viewer's controls sit in their own strip under the picture; in full screen they float over it and fade */
 body.watch #stage{bottom:52px}:root:fullscreen body.watch #stage{bottom:0}
 #wBar{position:fixed;left:0;right:0;bottom:0;height:52px;box-sizing:border-box;z-index:10;display:flex;gap:10px;align-items:center;padding:0 10px;background:#101213;transition:opacity .25s}#wBar[hidden]{display:none}#wBar button{flex:none;border-color:transparent}#wBar button:hover{border-color:var(--ink)}
@@ -289,7 +289,7 @@ input[type=color]{width:100%;height:32px;padding:0;border:1.5px solid var(--line
       <button id="takePlay" class="primary">Play</button><button id="takeBig">Full size</button><button id="takeGrab" title="Key: G">Grab image</button><button id="takeSave">Save as</button><button id="takeX">Close</button>
       <span class="hint" id="takeWhere">Space plays and pauses.</span></div></div>
   <div id="fatal"></div></div>
-<div id="wStart" hidden><p id="wArtist"></p><h2 id="wTitle"></h2><button id="wPlay" disabled>Loading</button><p id="wNote"><span id="wMore">It makes a new version of itself every time it plays. </span>Contains flashing images.</p></div>
+<div id="wStart" hidden><div id="wBox"><p id="wArtist"></p><h2 id="wTitle"></h2><button id="wPlay" disabled>Loading</button><p id="wNote">Free to watch. <span id="wMore">It makes a new version of itself every time it plays. Drag across the picture to smear it. </span>Contains flashing images.</p></div></div>
 <div id="wBar" hidden><button id="wAgain">Start over</button><input type="range" id="wSeek" min="0" max="1000" value="0" aria-label="Position in the song"><span id="wTime">0:00 / 0:00</span><button id="wFull">Full screen</button></div>
 <div id="saveBox"><img id="saveImg" alt="Exported image"><video id="saveVid" controls playsinline loop></video><div id="saveTxt"></div><button id="saveClose">Close</button></div>
 
@@ -1775,15 +1775,17 @@ $("shMake").onclick=async()=>{if(!A.file){shSay("Add the song first, with Add au
     shSay("Saved "+an.download+" to your downloads: the song, "+photos.length+" photos ("+Math.max(1,Math.round(kb/1024))+" MB: "+same+" untouched, "+(photos.length-same)+" resaved smaller"+(lost?", "+lost+" it couldn't read":"")+") and "+clips.length+(clips.length===1?" clip":" clips")+"."+(big?" Left out "+big+" clips over 25 MB.":"")+(A.file.size>2e7?" The song file is large, so an MP3 would load faster.":""))}
   catch(e){shSay("Couldn't finish packing ("+(e&&e.message||e)+"). Try again.")}$("shMake").disabled=false};
 function wShape(){const a=clamp($("stage").clientWidth/Math.max(1,$("stage").clientHeight),.45,2.4);if(Math.abs(a-WS.ar)<.02)return false;WS.ar=a;return true}
+const wFace=q=>{$("wTitle").textContent=q.title||"Untitled";$("wArtist").textContent=q.artist?"A song by "+q.artist:"A song"};
 async function watchLoad(){ // a published show: its own files, dealt from the server a few at a time
   const base="shows/"+WATCH+"/",q=await(await fetch(base+"show.json")).json(),file=n=>({name:n,getFile:async()=>{const b=await(await fetch(base+n)).blob();return new File([b],n,{type:b.type})}}),ok=n=>typeof n==="string"&&/^[\w. -]+$/.test(n);
+  wFace(q);if(ok(q.cover))$("wStart").style.backgroundImage="url(\""+base+encodeURIComponent(q.cover)+"\")";
   P=cleanP(q.P);setUI(q.u);if(q.photos&&q.photos.length){setPool(q.photos.filter(ok).map(file),"show");await deal()}
   const c=(q.clips||[]).filter(ok).map(file);if(c.length)await useClips(c,"show",null,true).catch(()=>{});
   if(ok(q.song)){makeLoop();A.el.src=base+q.song;if(!(SG.r=okHits(q.hits)))fetch(base+q.song).then(r=>r.blob()).then(studyFile).catch(()=>{})}return q}
 async function watchStart(){
   let q={};const say2=t=>{$("wPlay").textContent=t};$("wStart").hidden=false;
   try{if(WATCH==="preview"){try{q=JSON.parse(localStorage.getItem(SHK)||"{}")}catch(e){}for(let i=0;i<40&&!A.el;i++)await new Promise(r=>setTimeout(r,250))}else q=await watchLoad()}catch(e){$("wTitle").textContent="This one isn't here";say2("Not found");return}
-  document.title=(q.artist?q.artist+", ":"")+(q.title||"Untitled");$("wTitle").textContent=q.title||"Untitled";$("wArtist").textContent=q.artist||"";
+  document.title=(q.artist?q.artist+", ":"")+(q.title||"Untitled");wFace(q);
   if(!A.el){say2("No song loaded");return}A.el.loop=false;
   P.mouth=0;if(Math.min(screen.width,screen.height)<600)P.size="960"; // phones; anywhere else it draws at the size it was made at
   $("punch").value=$("punch").value;syncUI();wShape();resize();
