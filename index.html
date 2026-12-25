@@ -155,7 +155,8 @@ input[type=color]{width:100%;height:32px;padding:0;border:1.5px solid var(--line
   <label class="chk"><input type="checkbox" id="voidOn" checked> Black void</label>
   <label class="chk"><input type="checkbox" id="card" checked> Library card with live vector readings, on some rolls</label>
   <label class="chk"><input type="checkbox" id="rulers"> Ruler ticks and vertical data strip</label>
-  <div class="row"><button id="rulNext" title="Made for a hi-hat: each press or pad hit blinks the next number along the top ruler off and on">Blink next ruler number</button></div>
+  <label class="chk"><input type="checkbox" id="rulBeat" checked> Ruler numbers blink on every beat</label>
+  <button id="rulNext" hidden>Blink next ruler number</button>
   <label class="chk"><input type="checkbox" id="vlines"> Pencil scratches</label>
   <label class="chk"><input type="checkbox" id="trace" checked> Tracing: a hand draws short lines along edges in the photo</label>
 
@@ -1294,8 +1295,9 @@ const BT={on:[],T:0,next:0,n:0,bar:[0,0,0,0],ok:false,last:-9,
 /*end beat*/
 // a new layout every so many beats: the music's beats while there are drums to follow, the silent tempo's otherwise
 const LB={at:-9,t0:0};
-function onBeat(c,now){const n=+$("layN").value,T=songOn()?60/SG.r.bpm:BT.T;const rn=+$("autoN").value;if((WATCH||songOn())&&$("autoBg").checked&&((c%rn)+rn)%rn===0){if($("autoDo").value==="photo"){acc=Math.max(acc,1);autoDoIt();if(!$("layBeat").checked||((c%n)+n)%n)return}else{LB.at=now;acc=Math.max(acc,1);$("rand").click();return}}if($("layBeat").checked&&((c%n)+n)%n===0&&now-LB.at>T*n*550){LB.at=now;acc=Math.max(acc,1);$("layBtn").click()}}
-function layTick(now){if(!tv.paused)return;if(songOn()){const m="Counting the beats of this song, "+Math.round(SG.r.bpm)+" BPM.";if($("layMsg").textContent!==m)$("layMsg").textContent=m;return}if(!($("layBeat").checked||WATCH)){if(BT.ok&&A.ready&&sounding())BT.run(A.ctx.currentTime,()=>{});return}const n=+$("layN").value;
+function rulerBeat(){if($("rulBeat").checked&&P.rulers){acc=Math.max(acc,1);flashRuler()}}
+function onBeat(c,now){rulerBeat();const n=+$("layN").value,T=songOn()?60/SG.r.bpm:BT.T;const rn=+$("autoN").value;if((WATCH||songOn())&&$("autoBg").checked&&((c%rn)+rn)%rn===0){if($("autoDo").value==="photo"){acc=Math.max(acc,1);autoDoIt();if(!$("layBeat").checked||((c%n)+n)%n)return}else{LB.at=now;acc=Math.max(acc,1);$("rand").click();return}}if($("layBeat").checked&&((c%n)+n)%n===0&&now-LB.at>T*n*550){LB.at=now;acc=Math.max(acc,1);$("layBtn").click()}}
+function layTick(now){if(!tv.paused)return;if(songOn()){const m="Counting the beats of this song, "+Math.round(SG.r.bpm)+" BPM.";if($("layMsg").textContent!==m)$("layMsg").textContent=m;return}if(!($("layBeat").checked||WATCH)){if(BT.ok&&A.ready&&sounding())BT.run(A.ctx.currentTime,rulerBeat);return}const n=+$("layN").value;
   if(BT.ok&&A.ready&&sounding())BT.run(A.ctx.currentTime,c=>onBeat(c,now));
   else if($("autoBg").checked&&!(A.ready&&playingSound())){const iv=60000/$("bpm").value*n;if(now-LB.at>=iv){LB.at=now-LB.at>iv*2?now:LB.at+iv;$("layBtn").click()}}
   const m=BT.ok&&A.ready&&sounding()?"Following the drums at "+Math.round(60/BT.T)+" BPM.":A.ready&&playingSound()?"Listening for the beat.":$("autoBg").checked?"No drums playing, so it counts by the silent tempo.":"Waiting for drums.";if($("layMsg").textContent!==m)$("layMsg").textContent=m}
@@ -1473,7 +1475,7 @@ $("rec").onclick=()=>{
 };
 
 /* ---------- remembering the last session, in this browser only ---------- */
-const LS="datamosher.v1",UI=["subDirs","layBeat","layN","snare","snDo","snN","snsens","punch","vsens","amt","randType","randLay","randCol","colN","kickDo","everyN","sens","vol","autoBg","autoDo","autoN","bpm","vidSound","camMic","recAudio","recFps","expK"];
+const LS="datamosher.v1",UI=["subDirs","layBeat","layN","rulBeat","snare","snDo","snN","snsens","punch","vsens","amt","randType","randLay","randCol","colN","kickDo","everyN","sens","vol","autoBg","autoDo","autoN","bpm","vidSound","camMic","recAudio","recFps","expK"];
 let dbP=null,forgetting=!!WATCH,saveT=0,saveWait=0,saving=false,sid=Date.now(),lastLS="";
 const db=()=>dbP||(dbP=new Promise((ok,no)=>{const q=indexedDB.open("datamosher",1);q.onupgradeneeded=()=>q.result.createObjectStore("kv");q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error)}));
 async function kv(mode,fn){const d=await db();return new Promise((ok,no)=>{const t=d.transaction("kv",mode),q=fn(t.objectStore("kv"));t.oncomplete=()=>ok(q&&q.result);t.onerror=t.onabort=()=>no(t.error)})}
