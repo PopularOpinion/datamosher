@@ -20,13 +20,16 @@ body.watch #panel,body.watch #take{display:none!important}body.watch{background:
 #wStart{position:fixed;inset:0;z-index:20;background:#000;color:var(--ink);display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-end;gap:14px;padding:clamp(20px,5vw,64px)}#wStart[hidden]{display:none}
 #wStart h2{font-size:clamp(30px,8vw,104px);font-weight:800;line-height:.95;letter-spacing:-.04em;margin:0;padding:0;border:0;color:var(--ink);overflow-wrap:anywhere;max-width:14ch}#wStart p{margin:0;color:var(--mute);max-width:46ch}
 #wStart button{font-size:16px;padding:16px 34px;background:var(--red);border-color:var(--red);color:#101213;font-weight:800}#wStart button:disabled{background:none;color:var(--mute);border-color:var(--line)}#wStart button:not(:disabled):hover{background:var(--ink);border-color:var(--ink)}
-#wBar{position:fixed;left:50%;transform:translateX(-50%);bottom:14px;width:calc(100% - 400px);z-index:10;display:flex;gap:10px;align-items:center;padding:8px 10px;background:#101213;transition:opacity .25s}#wBar[hidden]{display:none}#wBar button{flex:none;border-color:transparent}#wBar button:hover{border-color:var(--ink)}
-#stage.idle~#wBar:not(.stopped):not(:hover):not(:focus-within){opacity:0;pointer-events:none}
+/* the viewer's controls sit in their own strip under the picture; in full screen they float over it and fade */
+body.watch #stage{bottom:52px}:root:fullscreen body.watch #stage{bottom:0}
+#wBar{position:fixed;left:0;right:0;bottom:0;height:52px;box-sizing:border-box;z-index:10;display:flex;gap:10px;align-items:center;padding:0 10px;background:#101213;transition:opacity .25s}#wBar[hidden]{display:none}#wBar button{flex:none;border-color:transparent}#wBar button:hover{border-color:var(--ink)}
+:root:fullscreen #wBar{left:50%;right:auto;transform:translateX(-50%);bottom:14px;width:calc(100% - 400px);min-width:min(560px,calc(100% - 24px))}
+:root:fullscreen #stage.idle~#wBar:not(.stopped):not(:hover):not(:focus-within){opacity:0;pointer-events:none}
 #wTime{flex:none;font-variant-numeric:tabular-nums;font-size:13px;color:var(--ink)}
 #wSeek{-webkit-appearance:none;appearance:none;flex:1;min-width:80px;width:auto;height:24px;margin:0;background:none;cursor:pointer}
 #wSeek::-webkit-slider-runnable-track{height:6px;background:linear-gradient(90deg,var(--red) var(--p,0%),#4a4c4d var(--p,0%))}#wSeek::-moz-range-track{height:6px;background:linear-gradient(90deg,var(--red) var(--p,0%),#4a4c4d var(--p,0%))}
 #wSeek::-webkit-slider-thumb{-webkit-appearance:none;width:8px;height:22px;margin-top:-8px;background:var(--ink);border:0;border-radius:0}#wSeek::-moz-range-thumb{width:8px;height:22px;background:var(--ink);border:0;border-radius:0}
-@media (max-width:900px){#wBar{width:calc(100% - 24px);bottom:58px;flex-wrap:wrap}#wSeek{order:-1;flex-basis:100%}#wTime{flex:1;text-align:center}}
+@media (max-width:600px){#wBar{gap:4px;padding:0 4px}#wBar button{font-size:12px;padding:6px}#wTime{font-size:12px}#wSeek{min-width:50px}}
 #view.rec{box-shadow:0 0 0 4px var(--red)}
 h1{font-size:22px;font-weight:800;line-height:1;letter-spacing:-.03em;margin:0 -16px 14px;padding:16px;background:var(--red);color:#101213;display:flex;justify-content:space-between;align-items:center}
 h1 i{width:26px;height:14px;background:var(--yel);transform:rotate(-15deg)}
@@ -1725,7 +1728,7 @@ $("shMake").onclick=async()=>{if(!A.file){shSay("Add the song first, with Add au
     await W1("show.json",JSON.stringify({title,artist:$("shArtist").value.trim(),slug,song,photos,clips,P,u:getUI(),hits:SG.r},null,1));
     shSay("Made the folder viewer "+slug+" in "+h.name+": the song, "+photos.length+" photos ("+Math.max(1,Math.round(kb/1024))+" MB: "+same+" untouched, "+(photos.length-same)+" resaved smaller"+(lost?", "+lost+" it couldn't read":"")+") and "+clips.length+(clips.length===1?" clip":" clips")+"."+(big?" Left out "+big+" clips over 25 MB.":"")+(A.file.size>2e7?" The song file is large, so an MP3 would load faster.":""))}
   catch(e){shSay("Couldn't finish the folder. Try again.")}$("shMake").disabled=false};
-function wShape(){const a=clamp(innerWidth/innerHeight,.45,2.4);if(Math.abs(a-WS.ar)<.02)return false;WS.ar=a;return true}
+function wShape(){const a=clamp($("stage").clientWidth/Math.max(1,$("stage").clientHeight),.45,2.4);if(Math.abs(a-WS.ar)<.02)return false;WS.ar=a;return true}
 async function watchLoad(){ // a published show: its own files, dealt from the server a few at a time
   const base="shows/"+WATCH+"/",q=await(await fetch(base+"show.json")).json(),file=n=>({name:n,getFile:async()=>{const b=await(await fetch(base+n)).blob();return new File([b],n,{type:b.type})}}),ok=n=>typeof n==="string"&&/^[\w. -]+$/.test(n);
   P=cleanP(q.P);setUI(q.u);if(q.photos&&q.photos.length){setPool(q.photos.filter(ok).map(file),"show");await deal()}
