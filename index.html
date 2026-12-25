@@ -330,7 +330,7 @@ void main(){
   e+=u*burst*14.*S*near;
   e+=vec2(cos(pang),sin(pang))*push*14.*S*(.35+.65*h1(vec3(b.yx*.5,3.)));
   float l=lum(texture(st,p/res).rgb);
-  e.y+=drip*20.*S*l*l*h1(vec3(b.x,7.,1.));
+  e.y+=drip*28.*S*smoothstep(.02,.45,l)*(.2+.8*h1(vec3(b.x,7.,1.))); // midtones run as well as highlights; only real shadow holds still
   if(vr>0.)e-=u*pull*12.*S*(1.-smoothstep(vr*.6,vr*2.6,L));
   float a=length(e);
   e+=(vec2(h1(vec3(b,tick)),h1(vec3(b+91.,tick)))-.5)*chaos*(a*2.2+3.*S)*patchy(p/m,tick,mix(.62,-.2,chaos*chaos));
@@ -420,7 +420,7 @@ view.addEventListener("webglcontextlost",e=>{e.preventDefault();fatal("The graph
 /* ---------- parameters ---------- */
 const DEF={type:"bleed",follow:85,hold:22,tail:41,blockP:4,speed:30,chaos:22,ghost:16,heal:0.5,auto:7,
   swirl:-3,push:3,pang:180,burst:0,drip:0,
-  cx:67,cy:58,vsize:37,void:1,slab:18,dragP:10,pull:20,flats:1,clean:1,tilt:50,ink:40,seed:11,card:1,cardP:10,cardS:60,rulers:0,vlines:0,scrN:2,mouth:1,mFrom:"both",mWhen:"voice",mFade:0.75,hat:45,rev:3,mShape:38,mEvery:2,mSize:200,mX:9,mY:4,
+  cx:67,cy:58,vsize:37,void:1,slab:18,dragP:10,pull:20,flats:1,clean:1,tilt:50,ink:0,seed:11,card:1,cardP:10,cardS:60,rulers:0,vlines:0,scrN:2,mouth:1,mFrom:"both",mWhen:"voice",mFade:0.75,hat:45,rev:4,mShape:38,mEvery:2,mSize:200,mX:9,mY:4,
   zoom:100,tight:15,overP:75,trace:1,lim:{},tone:"0",camTone:"-1",con:170,bri:-2,grain:38,gBg:0,cRed:"#ff1408",cYel:"#f7c600",y0:"#f7c600",y1:"#7a2233",y2:"#ff2e93",y3:"#8fe3c4",y4:"#b4dc7f",y5:"#ff7a1a",y6:"#6f4326",y7:"#7d9bb5",yi:0,yOn:1,yP:50,yHold:3,cBlk:"#101213",cWht:"#ffecd4",cCard:"#ffeab8",aspect:"16:9",size:"1280"};
 let P=Object.assign({},DEF),mine=null;
 const WATCH=(new URLSearchParams(location.search).get("watch")||"").match(/^[a-z0-9-]{1,60}$/)?new URLSearchParams(location.search).get("watch"):"",WS={on:false,ar:16/9,show:null};if(WATCH)document.body.classList.add("watch");
@@ -432,13 +432,13 @@ const TYPES={
   swirl:["Swirl","Vectors are bent into a whirlpool around the center point.",{follow:20,swirl:16,tail:50,heal:0.3}],
   push:["Push","Every block slides one way at its own speed, 15 degrees off level.",{follow:20,push:32,heal:0.4}],
   burst:["Burst","Blocks are thrown outward from the center point.",{follow:20,burst:26,heal:0.4}],
-  drip:["Drip","Bright areas run down the frame in columns. Shadows hold still.",{follow:15,drip:50,heal:0.3}]
+  drip:["Drip","The picture runs down the frame in columns. Deep shadows hold still.",{follow:15,drip:45,heal:0.3}]
 };
 // key, label, min, max, step, unit, useful random range
 const G={
  gVec:[["follow","Clip motion",0,500,5,"%",[40,320]],["hold","Repeat each motion",0,120,1," fr",[0,70]],["tail","Motion lingers",0,98,1,"%",[0,95]],["blockP","Block size",1,7,1," px",[3,5]],["speed","Mosh speed",4,60,1," /s"],["chaos","Vector chaos",0,100,1,"%",[0,16]],["ghost","Ghost of motion clip",0,100,1,"%",[0,40]],["heal","Blocks healing",0,20,0.1,"%",[0.1,2.5]],["auto","Fresh picture every",0,30,1," s"]],
  gForce:[["swirl","Swirl",-16,16,1,"%",[-16,16]],["push","Push",0,100,1,"%",[10,60]],["pang","Push angle",0,360,15,"°",[0,360]],["burst","Burst / implode",-100,100,1,"%",[-40,0]],["drip","Drip",0,100,1,"%",[20,80]]],
- gCol:[["flats","Flat color planes",0,4,1,"",[0,4]],["clean","Clean photo panels",0,4,1,"",[0,3]],["tilt","Chance that one piece tilts",0,100,5,"%"],["ink","Color where it moves",0,100,1,"%",[0,60]],["vsize","Black void size",35,100,1,"%",[35,100]],["overP","A shape partly over the void",0,100,5,"%"],["slab","Void slab thickness",0,45,1,"%"],["dragP","Void slides to its new spot",0,100,5,"%"],["pull","Void pull",-12,20,1,"%",[-12,20]],["scrN","Most pencil scratches at once",0,12,1,""],["cardP","Library card shows up",0,100,5,"%"],["cardS","Library card size",10,150,5,"%"]],
+ gCol:[["flats","Flat color planes",0,4,1,"",[0,4]],["clean","Clean photo panels",0,4,1,"",[0,3]],["tilt","Chance that one piece tilts",0,100,5,"%"],["ink","Color specks where it moves",0,100,1,"%"],["vsize","Black void size",35,100,1,"%",[35,100]],["overP","A shape partly over the void",0,100,5,"%"],["slab","Void slab thickness",0,45,1,"%"],["dragP","Void slides to its new spot",0,100,5,"%"],["pull","Void pull",-12,20,1,"%",[-12,20]],["scrN","Most pencil scratches at once",0,12,1,""],["cardP","Library card shows up",0,100,5,"%"],["cardS","Library card size",10,150,5,"%"]],
  gMouth:[["mFade","Fade out after voice",0,5,0.05," s"],["mEvery","New random shape every",0,10,0.5," s"],["hat","Chance of showing the hat",0,100,5,"%"],["mShape","Cutout shape",1,60,1,""],["mSize","Cutout size",100,300,1,"%",[110,220]],["mX","Shift X",-50,50,1,"%",[-30,30]],["mY","Shift Y",-50,50,1,"%",[-30,30]]],
  gInk:[["yP","Changing color shows up",0,100,5,"%"],["yHold","Stay on one color for",0,60,0.5," s"]],
  gPrint:[["zoom","Photo zoom",60,260,1,"%"],["tight","Chance of a tight crop",0,100,5,"%"],["con","Contrast",40,300,5,"%",[100,200]],["bri","Brightness",-50,50,1,"%",[-10,15]],["gBg","Background grain",0,100,1,"%"],["grain","Mouth grain",0,100,1,"%",[20,60]]]
@@ -1417,7 +1417,8 @@ const LSD="datamosher.defaults",getUI=()=>{const u={};for(const i of UI){const e
 // only known settings, inside their sliders' limits, are taken from anything stored
 function cleanP(p){const o=Object.assign({},DEF);
   // sessions saved before the fade was halved still hold the old default
-  if(p&&!(p.rev>=2)&&p.mFade===1.5)p=Object.assign({},p,{mFade:DEF.mFade});if(p)for(const k in DEF)if(typeof p[k]===typeof DEF[k])o[k]=p[k];
+  if(p&&!(p.rev>=2)&&p.mFade===1.5)p=Object.assign({},p,{mFade:DEF.mFade});if(p&&!(p.rev>=4))p=Object.assign({},p,{ink:0}); // the specks read as confetti: off unless asked for
+  if(p)for(const k in DEF)if(typeof p[k]===typeof DEF[k])o[k]=p[k];
   for(const g in G)for(const x of G[g])o[x[0]]=clamp(o[x[0]],x[2],x[3]);
   // before there was a row of them, the one color could be edited: keep that exact shade in the second slot, and in use
   if(p&&p.y0===undefined&&/^#[0-9a-f]{6}$/i.test(p.cYel)&&p.cYel.toLowerCase()!==DEF.y0){o.y1=p.cYel;o.yi=1}
