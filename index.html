@@ -765,7 +765,7 @@ function draw(){const row=new Set(items.filter(i=>i.folder&&!i.shownAt).map(i=>i
   c=c.filter(e=>(shownN.get(e.name)||0)===m);const f=c.filter(e=>!recent.includes(e.name));if(f.length)c=f;return c[Math.floor(Math.random()*c.length)]}
 // small copies of the folder's photos, so they open fast and the whole folder is there after a refresh
 const small=new Map(),shrinkKeep=(n,c)=>new Promise(r=>{if(small.has(n))return r();try{c.toBlob(b=>{if(b)small.set(n,new File([b],n,{type:b.type}));r()},"image/webp",.86)}catch(e){r()}});
-const openPhoto=async e=>{let f=e;if(small.has(e.name)){f=small.get(e.name);const c=await decode(f);if(c)return[c,e.name,f]}f=e;if(e.getFile)try{f=await e.getFile()}catch(x){return null}const c=await decode(f);return c&&[c,f.name,f]};
+const openPhoto=async(e,orig)=>{let f=e;if(!orig&&small.has(e.name)){f=small.get(e.name);const c=await decode(f);if(c)return[c,e.name,f]}f=e;if(e.getFile)try{f=await e.getFile()}catch(x){return null}const c=await decode(f);return c&&[c,f.name,f]};
 const decode=f=>new Promise(r=>{const u=URL.createObjectURL(f),i=new Image(),end=x=>{URL.revokeObjectURL(u);r(x)};i.onload=()=>{let c=null;try{c=shrink(i)}catch(e){}end(c)};i.onerror=()=>end(null);i.src=u});
 // up to a dozen photos wait ready in the background, so Next, Shuffle, Randomize and a drum can change them at once.
 // Three load side by side; one that hangs, as files still in the cloud can, stops holding a place and joins whenever it arrives
@@ -1629,18 +1629,32 @@ for(const i of ["shTitle","shArtist"])$(i).addEventListener("input",()=>{try{loc
 $("shPrev").onclick=async()=>{if(!A.file){shSay("Add the song first, with Add audio loop in section 07.");return}
   const w=window.open("","_blank");shSay("Saving what you have loaded.");if(A.el&&!A.el.paused)$("audPlay").click();lastLS="";saveControls();await saveBin().catch(()=>{});await put("audio",A.file);if(pool.length){await savePool(dirH,true).catch(()=>{});poolSoon(dirH)}
   const u=location.pathname+"?watch=preview";if(w)w.location=u;else location.href=u;shSay("The preview is open in a new tab.")};
-const jpg=c=>new Promise(r=>{const d=dims({el:c}),k=Math.min(1,1400/Math.max(d[0],d[1])),o=document.createElement("canvas");o.width=Math.round(d[0]*k);o.height=Math.round(d[1]*k);const x=o.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,o.width,o.height);x.imageSmoothingQuality="high";x.drawImage(c,0,0,o.width,o.height);o.toBlob(r,"image/webp",.8)});
+// photos under 1.5 MB go into the show exactly as they are, minus the camera's hidden notes, which can hold where it was taken.
+// Bigger ones, and kinds browsers can't show, are saved again at the size the tool itself draws from
+const SMALLOK=1.5e6;async function asIs(f){
+  if(f.size>SMALLOK)return null;const b=new Uint8Array(await f.arrayBuffer()),has=t=>{const c=[...t].map(q=>q.charCodeAt(0));for(let i=b.indexOf(c[0]);i>=0;i=b.indexOf(c[0],i+1))if(c.every((v,j)=>b[i+j]===v))return true;return false};
+  if(b[0]===0x89&&b[1]===0x50)return has("eXIf")||has("XML:com.adobe.xmp")?null:[f,"png"];
+  if(b[0]===0x52&&b[8]===0x57&&b[9]===0x45)return has("EXIF")||has("XMP ")?null:[f,"webp"];
+  if(b[0]!==0xff||b[1]!==0xd8)return null;
+  const keep=[b.subarray(0,2)];let i=2;while(i+4<b.length&&b[i]===0xff&&b[i+1]!==0xda){const m=b[i+1],n=(b[i+2]<<8)+b[i+3]+2,g=b.subarray(i,i+n);
+    if(m===0xe1){if(g[4]===0x45&&g[5]===0x78){const le=g[10]===0x49,u=o=>le?g[o]+(g[o+1]<<8):(g[o]<<8)+g[o+1],d=10+(le?u(14):u(16));for(let k=0,q=u(d);k<q&&k<200;k++){const e=d+2+k*12;if(u(e)===0x112&&u(e+8)>1)return null}}} // turned on its side by a note: save it again upright
+    else if(m!==0xed&&m!==0xfe)keep.push(g);i+=n}
+  if(b[i]!==0xff||b[i+1]!==0xda)return null;keep.push(b.subarray(i));return[new Blob(keep,{type:"image/jpeg"}),"jpg"]}
+const jpg=c=>new Promise(r=>{const d=dims({el:c}),k=Math.min(1,2048/Math.max(d[0],d[1])),o=document.createElement("canvas");o.width=Math.round(d[0]*k);o.height=Math.round(d[1]*k);const x=o.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,o.width,o.height);x.imageSmoothingQuality="high";x.drawImage(c,0,0,o.width,o.height);o.toBlob(r,"image/webp",.88)});
 $("shMake").onclick=async()=>{if(!A.file){shSay("Add the song first, with Add audio loop in section 07.");return}const title=$("shTitle").value.trim();if(!title){shSay("Type the song title first.");$("shTitle").focus();return}
+  if(pool.length&&pool.some(e=>small.get(e.name)===e)){shSay("The page is using its own small copies of your photos right now. Reconnect or choose the photo folder first, so it packs the real ones.");return}
   if(!window.showDirectoryPicker){shSay("Making the folder needs Chrome on a computer.");return}
   let h;try{h=await window.showDirectoryPicker({id:"shows",mode:"readwrite",startIn:"documents"})}catch(e){if(e.name!=="AbortError")shSay("The browser wouldn't open that folder. Try one inside Documents.");return}
   $("shMake").disabled=true;try{const slug=title.toLowerCase().normalize("NFD").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,50)||"song",d=await h.getDirectoryHandle("viewer "+slug,{create:true}),W1=async(n,b)=>{const w=await(await d.getFileHandle(n,{create:true})).createWritable();await w.write(b);await w.close()};
     const ext=n=>(n.match(/\.([a-z0-9]+)$/i)||["","mp3"])[1].toLowerCase(),song="song."+ext(A.file.name);await W1(song,A.file);
     let kb=0;const photos=[],list=pool.length?pool.slice().sort(()=>Math.random()-.5).slice(0,400):items.filter(i=>i.kind==="photo").map(i=>i);
-    for(const e of list){const c=e.el?e.el:(await openPhoto(e)||[])[0];if(!c)continue;const n="photo-"+String(photos.length+1).padStart(3,"0")+".webp",z=await jpg(c);if(!e.el)c.width=c.height=0;await W1(n,z);kb+=z.size/1024;photos.push(n);shSay("Packing photo "+photos.length+" of "+list.length+".")}
+    let same=0,lost=0;for(const e of list){let z=null,x="webp";try{const f=e.el?e.file:e.getFile?await e.getFile():e,k=f&&await asIs(f);if(k){[z,x]=k;same++}}catch(q){}
+      if(!z){const c=e.el?e.el:(await openPhoto(e,true).catch(()=>null)||[])[0];if(!c){lost++;continue}z=await jpg(c);if(!e.el)c.width=c.height=0}
+      const n="photo-"+String(photos.length+1).padStart(3,"0")+"."+x;await W1(n,z);kb+=z.size/1024;photos.push(n);shSay("Packing photo "+photos.length+" of "+list.length+".")}
     const clips=[],cl=MF.pool.length?MF.pool.slice().sort(()=>Math.random()-.5):items.filter(i=>i.kind==="video"&&i.file).map(i=>i.file);let big=0;
     for(let f of cl){if(clips.length>5)break;if(f.getFile)f=await f.getFile();if(f.size>25e6){big++;continue}const n="clip-"+(clips.length+1)+"."+ext(f.name);await W1(n,f);clips.push(n)}
     await W1("show.json",JSON.stringify({title,artist:$("shArtist").value.trim(),slug,song,photos,clips,P,u:getUI()},null,1));
-    shSay("Made the folder viewer "+slug+" in "+h.name+": the song, "+photos.length+" photos ("+Math.max(1,Math.round(kb/1024))+" MB) and "+clips.length+(clips.length===1?" clip":" clips")+"."+(big?" Left out "+big+" clips over 25 MB.":"")+(A.file.size>2e7?" The song file is large, so an MP3 would load faster.":""))}
+    shSay("Made the folder viewer "+slug+" in "+h.name+": the song, "+photos.length+" photos ("+Math.max(1,Math.round(kb/1024))+" MB: "+same+" untouched, "+(photos.length-same)+" resaved smaller"+(lost?", "+lost+" it couldn't read":"")+") and "+clips.length+(clips.length===1?" clip":" clips")+"."+(big?" Left out "+big+" clips over 25 MB.":"")+(A.file.size>2e7?" The song file is large, so an MP3 would load faster.":""))}
   catch(e){shSay("Couldn't finish the folder. Try again.")}$("shMake").disabled=false};
 function wShape(){const a=clamp(innerWidth/innerHeight,.45,2.4);if(Math.abs(a-WS.ar)<.02)return false;WS.ar=a;return true}
 async function watchLoad(){ // a published show: its own files, dealt from the server a few at a time
@@ -1653,7 +1667,8 @@ async function watchStart(){
   try{if(WATCH==="preview"){try{q=JSON.parse(localStorage.getItem(SHK)||"{}")}catch(e){}for(let i=0;i<40&&!A.el;i++)await new Promise(r=>setTimeout(r,250))}else q=await watchLoad()}catch(e){$("wTitle").textContent="This one isn't here";say2("Not found");return}
   document.title=(q.artist?q.artist+", ":"")+(q.title||"Untitled");$("wTitle").textContent=q.title||"Untitled";$("wArtist").textContent=q.artist||"";
   if(!A.el){say2("No song loaded");return}A.el.loop=false;
-  P.mouth=0;P.size=Math.min(screen.width,screen.height)<600?"960":"1280";$("punch").value=$("punch").value;syncUI();wShape();resize();
+  P.mouth=0;if(Math.min(screen.width,screen.height)<600)P.size="960"; // phones; anywhere else it draws at the size it was made at
+  $("punch").value=$("punch").value;syncUI();wShape();resize();
   const go=async()=>{if(!audioGraph()){say2("This browser can't play it");return}A.gain.gain.value=1;try{if(A.el.ended)A.el.currentTime=0;await A.el.play()}catch(e){say2("Tap to play");return}
     if(!WS.on&&!WS.mid)$("rand").click();WS.on=WS.mid=true;autoLast=performance.now();$("wStart").hidden=true;$("wBar").hidden=false;$("wPause").textContent="Pause"};
   const stop=()=>{A.el.pause();WS.on=false;$("wPause").textContent="Play"};
