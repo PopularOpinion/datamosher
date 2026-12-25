@@ -155,7 +155,7 @@ input[type=color]{width:100%;height:32px;padding:0;border:1.5px solid var(--line
   <label class="chk"><input type="checkbox" id="voidOn" checked> Black void</label>
   <label class="chk"><input type="checkbox" id="card" checked> Library card with live vector readings, on some rolls</label>
   <label class="chk"><input type="checkbox" id="rulers"> Ruler ticks and vertical data strip</label>
-  <div class="row"><button id="rulNext" title="Made for a hi-hat: each press or pad hit lights the next number along the top ruler">Flash next ruler number</button></div>
+  <div class="row"><button id="rulNext" title="Made for a hi-hat: each press or pad hit blinks the next number along the top ruler off and on">Blink next ruler number</button></div>
   <label class="chk"><input type="checkbox" id="vlines"> Pencil scratches</label>
   <label class="chk"><input type="checkbox" id="trace" checked> Tracing: a hand draws short lines along edges in the photo</label>
 
@@ -1073,7 +1073,7 @@ function ground(X,Y){const a=X*W,b=Y*H;let c=false;for(let i=0,j=voidPts.length-
 const pencil=(x,y)=>(ground(x,y)>.52)!==(Math.random()<.12)?"#0f0":"#f0f";
 // pencil: a few marks at a time, each with its own size, angle, kind and lifetime. They land anywhere and carry
 // the live vector length of the nearest spot. Drawn in a key color that the last shader turns to graphite on light ground and white pencil on dark
-const RU={key:"",dark:false,i:-1,n:6,t:-1e9,ms:150,off:0},SCR=[],TN=document.createElement("canvas");
+const RU={key:"",dark:false,i:-1,n:6,t:-1e9,ms:170,off:0},SCR=[],TN=document.createElement("canvas");
 // the handwriting font has one weight, so shave its edges to match the thin pencil
 function thinText(x,t,z){const W2=Math.ceil(z*t.length*.95+z),H2=Math.ceil(z*2.4),c=TN.getContext("2d");TN.width=W2;TN.height=H2;c.font=x.font;c.textAlign="center";c.textBaseline="middle";c.fillStyle=x.fillStyle;c.lineJoin="round";c.fillText(t,W2/2,H2/2);
   c.globalCompositeOperation="destination-out";c.lineWidth=z*.034;c.strokeText(t,W2/2,H2/2);x.drawImage(TN,-W2/2,-H2/2)}let scrAt=0;
@@ -1128,7 +1128,7 @@ function scratches(x,w,h,k,u,all){const now=performance.now(),want=P.scrN;for(le
       const z=clamp(q.size*.24,24,84)*u,t=q.a+.5,e=[q.x*w+Math.cos(t)*(L*.5+z),q.y*h+Math.sin(t)*(L*.35+z)];if(e[0]<z||e[1]<z*1.5||e[0]>w-z||e[1]>h-z*1.5)continue;
       x.globalAlpha=1;x.save();x.translate(e[0],e[1]);x.rotate((q.seed%3?-1:1)*Math.PI/2+((q.seed%100)/100-.5)*.16);x.font=z+'px "Card Hand",cursive';thinText(x,v.m.toFixed(1),z);x.restore()}}
   x.restore()}
-// a hi-hat's job: every hit lights the next number along the top ruler
+// a hi-hat's job: every hit blinks the next number along the top ruler off and back on
 function flashRuler(){if(!P.rulers){P.rulers=1;$("rulers").checked=true}RU.i=(RU.i+1)%RU.n;RU.t=performance.now();markT=0;clearTimeout(RU.off);RU.off=setTimeout(()=>{markT=0},RU.ms+5)}
 $("rulNext").onclick=flashRuler;
 function drawMarks(w,h){
@@ -1145,7 +1145,7 @@ function drawMarks(w,h){
     const scale=(len,top)=>{const a=lean(),out=Math.abs(Math.sin(a))*len*.5;x.save();if(top){x.translate(len/2,0);x.rotate(a)}else{x.translate(0,len/2);x.rotate(a)}x.beginPath();
       for(let i=1;i*20*u<len;i++){const p=i*20*u-len/2,e=(rg()-.5)*2.4*u,k=(rg()-.5)*1.6*u,z=-out-6*u+(rg()<.07?out+(8+rg()*10)*u:0),q=tk(i)*(.93+rg()*.14)+out*.4;if(top){x.moveTo(p+e,z);x.lineTo(p+e+k,q)}else{x.moveTo(z,p+e);x.lineTo(q,p+e+k)}}x.stroke();
       if(top){f(13);x.textBaseline="bottom";let n=0;const lit=performance.now()-RU.t<RU.ms;for(let i=2;i*100*u<len-70*u;i+=2,n++){const s=pad(i*100*S,4),X=i*100*u-len/2+7*u,Y=tk(10)+out*.4;
-        if(lit&&RU.i%RU.n===n){x.save();x.fillStyle=RU.dark?P.cBlk:ink;x.fillRect(X-6*u,Y-19*u,x.measureText(s).width+12*u,24*u);x.fillStyle=RU.dark?ink:P.cBlk;x.fillText(s,X,Y);x.restore()}else x.fillText(s,X,Y)}RU.n=Math.max(1,n)}x.restore()};
+        if(!(lit&&RU.i%RU.n===n))x.fillText(s,X,Y)}RU.n=Math.max(1,n)}x.restore()};
     scale(w,true);scale(h,false);
     // stamped spec strip, standing on the lower left corner and reading upward, knocked out so it stays legible over anything
     const d=new Date(),stamp=pad(d.getFullYear(),4)+"."+pad(d.getMonth()+1,2)+"."+pad(d.getDate(),2);
