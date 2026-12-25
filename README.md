@@ -10,4 +10,4 @@ The blank library card photo is AI-generated. The handwriting is Homemade Apple 
 
 ## Viewer page
 
-`/?watch=<name>` shows only the picture and a song, different on every play. It reads `shows/<name>/` (`show.json`, the song, photos and clips), which the tool's "Make folder" button packs. `/?watch=preview` plays whatever is loaded in your own browser. To embed it, use an iframe with `allow="autoplay; fullscreen"`.
+`/?watch=<name>` shows only the picture and a song, different on every play. It reads `shows/<name>/` (`show.json`, the song, photos and clips), which the tool's "Pack the show" button saves as one zip. `/?watch=preview` plays whatever is loaded in your own browser. To embed it, use an iframe with `allow="autoplay; fullscreen"`.

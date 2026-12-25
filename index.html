@@ -256,8 +256,8 @@ input[type=color]{width:100%;height:32px;padding:0;border:1.5px solid var(--line
   <p class="hint">Just the picture and the song, with no controls. It comes out different every time somebody plays it.</p>
   <div class="row"><input type="text" id="shTitle" maxlength="80" placeholder="Song title" aria-label="Song title"></div>
   <div class="row"><input type="text" id="shArtist" maxlength="80" placeholder="Artist" aria-label="Artist"></div>
-  <div class="row"><button class="primary" id="shPrev">Preview it</button><button id="shMake">Make folder</button></div>
-  <p class="hint" id="shMsg">Preview uses the song, photos, clip and settings you have loaded now, and nobody else can see it. Make folder packs them up so the page can be put online.</p>
+  <div class="row"><button class="primary" id="shPrev">Preview it</button><button id="shMake">Pack the show</button></div>
+  <p class="hint" id="shMsg">Preview uses the song, photos, clip and settings you have loaded now, and nobody else can see it. Pack the show saves them as one file in your downloads, so the page can be put online.</p>
 
   <h2>11 / Settings folder</h2>
   <div class="row"><input type="text" id="lookName" maxlength="60" placeholder="Name this look" aria-label="Name for these settings"><button class="primary" id="lookSave" style="flex:none">Save</button></div>
@@ -1751,11 +1751,16 @@ const SMALLOK=1.5e6;async function asIs(f){
     else if(m!==0xed&&m!==0xfe)keep.push(g);i+=n}
   if(b[i]!==0xff||b[i+1]!==0xda)return null;keep.push(b.subarray(i));return[new Blob(keep,{type:"image/jpeg"}),"jpg"]}
 const jpg=c=>new Promise(r=>{const d=dims({el:c}),k=Math.min(1,2048/Math.max(d[0],d[1])),o=document.createElement("canvas");o.width=Math.round(d[0]*k);o.height=Math.round(d[1]*k);const x=o.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,o.width,o.height);x.imageSmoothingQuality="high";x.drawImage(c,0,0,o.width,o.height);o.toBlob(r,"image/webp",.88)});
+// everything in one plain zip, nothing squeezed: photos and songs are already as small as they get
+async function zipUp(files){const T=new Uint32Array(256);for(let i=0;i<256;i++){let c=i;for(let k=0;k<8;k++)c=c&1?c>>>1^0xEDB88320:c>>>1;T[i]=c>>>0}
+  const out=[],dir=[],d=new Date(),dt=((d.getFullYear()-1980)<<9|(d.getMonth()+1)<<5|d.getDate()),tm=d.getHours()<<11|d.getMinutes()<<5|d.getSeconds()>>1;let at=0,dl=0;
+  for(const [n,b] of files){const u=new Uint8Array(await b.arrayBuffer());let c=0xffffffff;for(let i=0;i<u.length;i++)c=T[(c^u[i])&255]^c>>>8;c=(c^0xffffffff)>>>0;
+    const nm=new TextEncoder().encode(n),h=(o,sig,z)=>{const v=new DataView(new ArrayBuffer(z?46:30));let p=0;const w2=x=>{v.setUint16(p,x,true);p+=2},w4=x=>{v.setUint32(p,x,true);p+=4};w4(sig);if(z)w2(20);w2(20);w2(0x800);w2(0);w2(tm);w2(dt);w4(c);w4(u.length);w4(u.length);w2(nm.length);w2(0);if(z){w2(0);w2(0);w2(0);w4(0);w4(o)}return v.buffer};
+    out.push(h(0,0x04034b50,false),nm,b);dir.push(h(at,0x02014b50,true),nm);at+=30+nm.length+u.length;dl+=46+nm.length}
+  const e=new DataView(new ArrayBuffer(22));e.setUint32(0,0x06054b50,true);e.setUint16(8,files.length,true);e.setUint16(10,files.length,true);e.setUint32(12,dl,true);e.setUint32(16,at,true);return new Blob([...out,...dir,e.buffer],{type:"application/zip"})}
 $("shMake").onclick=async()=>{if(!A.file){shSay("Add the song first, with Add audio loop in section 07.");return}const title=$("shTitle").value.trim();if(!title){shSay("Type the song title first.");$("shTitle").focus();return}
   if(pool.length&&pool.some(e=>small.get(e.name)===e)){shSay("The page is using its own small copies of your photos right now. Reconnect or choose the photo folder first, so it packs the real ones.");return}
-  if(!window.showDirectoryPicker){shSay("Making the folder needs Chrome on a computer.");return}
-  let h;try{h=await window.showDirectoryPicker({id:"shows",mode:"readwrite",startIn:"documents"})}catch(e){if(e.name!=="AbortError")shSay("The browser wouldn't open that folder. Try one inside Documents.");return}
-  $("shMake").disabled=true;try{const slug=title.toLowerCase().normalize("NFD").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,50)||"song",d=await h.getDirectoryHandle("viewer "+slug,{create:true}),W1=async(n,b)=>{const w=await(await d.getFileHandle(n,{create:true})).createWritable();await w.write(b);await w.close()};
+  $("shMake").disabled=true;try{const slug=title.toLowerCase().normalize("NFD").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,50)||"song",files=[],W1=async(n,b)=>{files.push([n,b instanceof Blob?b:new Blob([b])])};shSay("Packing the song.");
     const ext=n=>(n.match(/\.([a-z0-9]+)$/i)||["","mp3"])[1].toLowerCase(),song="song."+ext(A.file.name);await W1(song,A.file);
     let kb=0;const photos=[],list=pool.length?pool.slice().sort(()=>Math.random()-.5).slice(0,400):items.filter(i=>i.kind==="photo").map(i=>i);
     let same=0,lost=0;for(const e of list){let z=null,x="webp";try{const f=e.el?e.file:e.getFile?await e.getFile():e,k=f&&await asIs(f);if(k){[z,x]=k;same++}}catch(q){}
@@ -1764,8 +1769,9 @@ $("shMake").onclick=async()=>{if(!A.file){shSay("Add the song first, with Add au
     const clips=[],cl=MF.pool.length?MF.pool.slice().sort(()=>Math.random()-.5):items.filter(i=>i.kind==="video"&&i.file).map(i=>i.file);let big=0;
     for(let f of cl){if(clips.length>5)break;if(f.getFile)f=await f.getFile();if(f.size>25e6){big++;continue}const n="clip-"+(clips.length+1)+"."+ext(f.name);await W1(n,f);clips.push(n)}
     await W1("show.json",JSON.stringify({title,artist:$("shArtist").value.trim(),slug,song,photos,clips,P,u:getUI(),hits:SG.r},null,1));
-    shSay("Made the folder viewer "+slug+" in "+h.name+": the song, "+photos.length+" photos ("+Math.max(1,Math.round(kb/1024))+" MB: "+same+" untouched, "+(photos.length-same)+" resaved smaller"+(lost?", "+lost+" it couldn't read":"")+") and "+clips.length+(clips.length===1?" clip":" clips")+"."+(big?" Left out "+big+" clips over 25 MB.":"")+(A.file.size>2e7?" The song file is large, so an MP3 would load faster.":""))}
-  catch(e){shSay("Couldn't finish the folder. Try again.")}$("shMake").disabled=false};
+    shSay("Putting it into one file.");const zip=await zipUp(files),an=document.createElement("a");an.href=URL.createObjectURL(zip);an.download=title.replace(/[^\w .-]+/g,"").trim()+" show.zip";document.body.appendChild(an);an.click();an.remove();setTimeout(()=>URL.revokeObjectURL(an.href),6e5);
+    shSay("Saved "+an.download+" to your downloads: the song, "+photos.length+" photos ("+Math.max(1,Math.round(kb/1024))+" MB: "+same+" untouched, "+(photos.length-same)+" resaved smaller"+(lost?", "+lost+" it couldn't read":"")+") and "+clips.length+(clips.length===1?" clip":" clips")+"."+(big?" Left out "+big+" clips over 25 MB.":"")+(A.file.size>2e7?" The song file is large, so an MP3 would load faster.":""))}
+  catch(e){shSay("Couldn't finish packing ("+(e&&e.message||e)+"). Try again.")}$("shMake").disabled=false};
 function wShape(){const a=clamp($("stage").clientWidth/Math.max(1,$("stage").clientHeight),.45,2.4);if(Math.abs(a-WS.ar)<.02)return false;WS.ar=a;return true}
 async function watchLoad(){ // a published show: its own files, dealt from the server a few at a time
   const base="shows/"+WATCH+"/",q=await(await fetch(base+"show.json")).json(),file=n=>({name:n,getFile:async()=>{const b=await(await fetch(base+n)).blob();return new File([b],n,{type:b.type})}}),ok=n=>typeof n==="string"&&/^[\w. -]+$/.test(n);
