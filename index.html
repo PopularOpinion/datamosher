@@ -137,6 +137,9 @@ input[type=color]{width:100%;height:32px;padding:0;border:1.5px solid var(--line
   <h2>02 / Randomize</h2>
   <div class="sl"><div class="top"><span>Random amount</span><span class="val" id="amtVal">60%</span></div><input type="range" id="amt" min="5" max="100" step="5" value="60" aria-label="Random amount"></div>
   <label class="chk"><input type="checkbox" id="randType" checked> Change the mosh type</label>
+  <div class="sl"><div class="top"><span>Type changes</span><span class="val" id="typNVal"></span></div><input type="range" id="typN" min="0" max="32" step="1" value="8" aria-label="How often the mosh type changes, in bars"></div>
+  <div class="sl"><div class="top"><span>Change takes</span><span class="val" id="typSVal"></span></div><input type="range" id="typS" min="0" max="8" step="0.5" value="3" aria-label="How long a change of mosh type takes, in bars"></div>
+  <p class="hint" id="typMsg"></p>
   <label class="chk"><input type="checkbox" id="randLay" checked> Include collage layout</label>
   <label class="chk"><input type="checkbox" id="randCol" checked><span>Switch the changing color</span></label>
   <div class="row"><label for="colN">Switch it</label><select id="colN"><option value="1">Every bar</option><option value="2">Every 2 bars</option><option value="4" selected>Every 4 bars</option><option value="8">Every 8 bars</option><option value="16">Every 16 bars</option><option value="rand">When Randomize runs</option></select></div>
@@ -462,8 +465,8 @@ for(const g in G)for(const d of G[g]){
   const k=d[0],w=document.createElement("div");w.className="sl";
   w.innerHTML='<div class="top"><span>'+d[1]+'</span><span class="val"></span></div><input type="range" id="p_'+k+'" min="'+d[2]+'" max="'+d[3]+'" step="'+d[4]+'" aria-label="'+d[1]+'">';
   const inp=w.querySelector("input"),val=w.querySelector(".val");
-  const show=()=>{val.textContent=(k==="blockP"?1<<P[k]:(k==="auto"||k==="hold"||k==="mEvery")&&!P[k]?"off":P[k]+d[5])+(k==="blockP"?" px":"")};
-  const set=()=>{P[k]=parseFloat(inp.value);show();if(k==="cardS"||k==="cardP"&&P.cardP>0)showCard();else if(k==="cardP"){cardUp=false;CDUE.at=0;markT=0}if(k==="zoom"){picDirty=true;keyframe()}if(LAYK[k])layout2();if(k==="blockP")sizeGrid();if(k in V0)markType()};
+  const show=()=>{val.textContent=(k==="blockP"?1<<P[k]:(k==="auto"||k==="hold"||k==="mEvery")&&!P[k]?"off":+(Math.round(P[k]/d[4])*d[4]).toFixed(2)+d[5])+(k==="blockP"?" px":"")};
+  const set=()=>{if(k in V0)DR.stop();P[k]=parseFloat(inp.value);show();if(k==="cardS"||k==="cardP"&&P.cardP>0)showCard();else if(k==="cardP"){cardUp=false;CDUE.at=0;markT=0}if(k==="zoom"){picDirty=true;keyframe()}if(LAYK[k])layout2();if(k==="blockP")sizeGrid();if(k in V0)markType()};
   inp.addEventListener("input",set);
   inp.addEventListener("dblclick",()=>{inp.value=(mine?mine.P:DEF)[k]??DEF[k];set()});
   inputs[k]={inp,show};
@@ -489,25 +492,54 @@ for(const k of ["card","rulers","vlines","trace"])$(k).addEventListener("change"
 $("voidOn").addEventListener("change",()=>{P.void=$("voidOn").checked?1:0;layout2()});
 function syncUI(){$("voidOn").checked=!!P.void;for(const k in inputs){inputs[k].inp.value=P[k];inputs[k].show();if(inputs[k].lab)inputs[k].lab()}for(const k of SEL)$(k).value=P[k];useY(P.yi);$("card").checked=!!P.card;$("rulers").checked=!!P.rulers;$("vlines").checked=!!P.vlines;$("trace").checked=!!P.trace;$("mouthOn").checked=!!P.mouth;markType()}
 for(const k in TYPES){const b=document.createElement("button");b.textContent=TYPES[k][0];b.dataset.k=k;
-  b.addEventListener("click",()=>{push();Object.assign(P,V0,TYPES[k][2]);P.type=k;bloomLeft=0;syncUI();keyframe()});$("types").appendChild(b)}
+  b.addEventListener("click",()=>{push();DR.stop();Object.assign(P,V0,TYPES[k][2]);P.type=k;bloomLeft=0;syncUI();keyframe()});$("types").appendChild(b)}
 function markType(){const t=TYPES[P.type],full=Object.assign({},V0,t[2]),same=VKEYS.every(k=>P[k]===(k in inputs?clamp(full[k],+inputs[k].inp.min,+inputs[k].inp.max):full[k]));
   for(const b of $("types").children){b.classList.toggle("on",b.dataset.k===P.type);b.setAttribute("aria-pressed",b.dataset.k===P.type)}
   $("typeNote").textContent=t[1]+(same?"":" (Adjusted. Click the type again to restore it.)")}
 
+/* ---------- drifting between mosh types ---------- */
+// every so often the forces slide over to another type, at a different strength each time, sometimes keeping some of the last one
+const DR={go:null,next:null,src:"",pos:0,ui:0,
+  stop(){this.go=null;this.next=null},
+  start(now,ms){
+    const o=Object.keys(TYPES).filter(k=>k!==P.type),w=o.map(k=>k==="burst"?.15:1);let n=Math.random()*w.reduce((a,b)=>a+b,0),i=0;while((n-=w[i])>0&&i<o.length-1)i++;
+    const to=Object.assign({},V0,TYPES[o[i]][2]),amt=.4+Math.random()*1.1,keep=Math.random()<.5?Math.random()*.4:0,from={};
+    for(const k in V0)from[k]=P[k];
+    for(const k of ["swirl","push","burst","drip","hold"])to[k]=to[k]?to[k]*amt:P[k]*keep;
+    if(o[i]==="swirl"&&Math.random()<.5)to.swirl*=-1;to.burst=-Math.abs(to.burst);
+    if(o[i]==="push"){const a=Math.floor(Math.random()*24)*15;if(!P.push)from.pang=P.pang=a;to.pang=from.pang+((a-from.pang+540)%360-180)}else to.pang=from.pang;
+    for(const g of ["gVec","gForce"])for(const d of G[g]){const k=d[0];if(!(k in V0)||k==="pang")continue;const l=P.lim[k];if(l)to[k]=clamp(to[k],l[0],l[1]);to[k]=+clamp(Math.round(to[k]/d[4])*d[4],d[2],d[3]).toFixed(2)}
+    this.go={was:P.type,type:o[i],from,to,t:now,ms}},
+  tick(now){const by=+$("typN").value,len=+$("typS").value,on=$("randType").checked&&by>0;let m="";
+    if(!on)this.stop();
+    else{const c=barPos(now),N=by*4,gap=()=>Math.max(1,Math.round(by*(.7+Math.random()*.6)))*4;
+      if(this.next===null||by!==this.by||c.src!==this.src||c.pos<this.pos-.5||c.pos>this.pos+N)this.next=(Math.floor(c.pos/4)*4)+gap();
+      this.by=by;this.src=c.src;this.pos=c.pos;
+      if(!this.go&&c.pos>=this.next&&tv.paused){this.start(now,Math.max(1,len*240000/c.bpm));this.next=(Math.floor(c.pos/4)*4)+Math.max(gap(),Math.ceil(len)*4)}
+      const g=this.go;
+      if(g){const q=clamp((now-g.t)/g.ms,0,1),e=q*q*(3-2*q);
+        for(const k in g.to){const v=g.from[k]+(g.to[k]-g.from[k])*e;P[k]=k==="hold"?Math.round(v):+(k==="pang"?((v%360)+360)%360:v).toFixed(2)}
+        const flip=q>=.5&&P.type!==g.type;if(flip)P.type=g.type;if(q===1)this.go=null;
+        if(flip||q===1||now-this.ui>120){this.ui=now;for(const k in g.to)if(inputs[k]){inputs[k].inp.value=P[k];inputs[k].show()}markType()}
+        m="Drifting from "+TYPES[g.was][0]+" to "+TYPES[g.type][0]+"."}
+      else{const b=Math.max(1,Math.ceil((this.next-c.pos)/4));m=TYPES[P.type][0]+" now. Drifts on in "+b+(b===1?" bar.":" bars.")}}
+    if($("typMsg").textContent!==m)$("typMsg").textContent=m}};
+const typSay=()=>{const n=+$("typN").value,l=+$("typS").value,b=x=>x+(x===1?" bar":" bars");$("typNVal").textContent=n?(n===1?"every bar":"about every "+b(n)):"with Randomize";$("typSVal").textContent=l?b(l):"instant"};
+for(const i of ["typN","typS"])$(i).addEventListener("input",typSay);typSay();
 /* ---------- undo and randomize ---------- */
 let hist=[],fut=[];
 function undoLabel(){$("undo").disabled=!hist.length;$("redo").disabled=!fut.length}
 function push(){hist.push(Object.assign({},P));if(hist.length>30)hist.shift();fut=[];undoLabel()}
-function restore(q){const re=q.aspect!==P.aspect||q.size!==P.size,rb=q.blockP!==P.blockP;if(q.zoom!==P.zoom)picDirty=true;const mv=q.zoom!==P.zoom||q.seed!==P.seed||q.cx!==P.cx||q.cy!==P.cy;P=q;glide=null;if(mv)keyframe();
+function restore(q){const re=q.aspect!==P.aspect||q.size!==P.size,rb=q.blockP!==P.blockP;if(q.zoom!==P.zoom)picDirty=true;const mv=q.zoom!==P.zoom||q.seed!==P.seed||q.cx!==P.cx||q.cy!==P.cy;P=q;glide=null;DR.stop();if(mv)keyframe();
   if(re&&rec){P.aspect=curFrame.a;P.size=curFrame.s}
   syncUI();if(re&&!rec)resize();else if(rb)sizeGrid();layout2();undoLabel()}
-$("calm").onclick=()=>{push();for(const k of ["swirl","push","burst","drip","pull","chaos"])P[k]=0;syncUI()};
+$("calm").onclick=()=>{push();DR.stop();for(const k of ["swirl","push","burst","drip","pull","chaos"])P[k]=0;syncUI()};
 $("undo").onclick=()=>{if(hist.length){fut.push(Object.assign({},P));restore(hist.pop())}};
 $("redo").onclick=()=>{if(fut.length){hist.push(Object.assign({},P));restore(fut.pop())}};
 $("reset").onclick=()=>{push();restore(cleanP(mine&&mine.P));setUI(mine?mine.u:UI0);keyframe()};
 $("amt").addEventListener("input",()=>{$("amtVal").textContent=$("amt").value+"%"});
 $("rand").onclick=()=>{
-  push();const amt=$("amt").value/100,lay=$("randLay").checked,sw=$("randType").checked;
+  push();const amt=$("amt").value/100,lay=$("randLay").checked,own=$("randType").checked,sw=own&&($("typN").value==="0"||!!WATCH&&!WS.on);if(sw)DR.stop();
   if(sw){ // start from a different type and vary it, so it still looks like itself; now and then a second force joins in
     const o=Object.keys(TYPES).filter(k=>k!==P.type);{const w=o.map(k=>k==="burst"?.15:1);let n=Math.random()*w.reduce((a,b)=>a+b,0),i=0;while((n-=w[i])>0&&i<o.length-1)i++;P.type=o[i]}const base=Object.assign({},V0,TYPES[P.type][2]);bloomLeft=0;
     for(const g of ["gVec","gForce"])for(const d of G[g]){const k=d[0];if(!(k in V0))continue;let v=base[k];
@@ -520,7 +552,7 @@ $("rand").onclick=()=>{
   }
   // forces compete, so each roll keeps only some of them
   const force={swirl:.35,push:.3,burst:.3,drip:.3,hold:.45,chaos:.5};
-  for(const g in G)for(const d of G[g]){const k=d[0],r=d[6];if(!r||(sw&&k in V0))continue;if(g==="gCol"&&!lay&&k!=="ink")continue;
+  for(const g in G)for(const d of G[g]){const k=d[0],r=d[6];if(!r||(own&&k in V0))continue;if(g==="gCol"&&!lay&&k!=="ink")continue;
     let t=r[0]+Math.random()*(r[1]-r[0]);if(k in force&&Math.random()>force[k])t=0;
     let v=P[k]+(t-P[k])*amt;v=clamp(Math.round(v/d[4])*d[4],d[2],d[3]);P[k]=+v.toFixed(2)}
   rollCard();
@@ -1182,7 +1214,7 @@ function frame(now){
   requestAnimationFrame(frame);
   if(WATCH&&!WS.on)return;
   if(!pic||gl.isContextLost())return;
-  kickTick();songTick(now);autoTick(now);layTick(now);colorTick(now);rollCard(1500);detectTick(now);if(P.mouth&&P.mEvery>0&&(mouthAlpha()===1)&&now-mouthT>P.mEvery*1000)newMouth();
+  kickTick();songTick(now);autoTick(now);layTick(now);colorTick(now);DR.tick(now);rollCard(1500);detectTick(now);if(P.mouth&&P.mEvery>0&&(mouthAlpha()===1)&&now-mouthT>P.mEvery*1000)newMouth();
   const dt=Math.min(.1,(now-last)/1000||0);last=now;acc+=dt*P.speed;
   let n=Math.min(2,Math.floor(acc));acc-=Math.floor(acc);
   if(!n&&!layDirty)return;
@@ -1314,11 +1346,16 @@ function layTick(now){if(!tv.paused)return;if(songOn()){const m="Counting the be
 const MC=new Map(),CK={key:"",b:0,beats:0,t:0};
 function midiClock(e,now){const id=e.currentTarget||e.target,b=e.data[0];let c=MC.get(id);if(!c)MC.set(id,c={n:0,run:false,t:-1e9,note:-1e9,name:""});c.name=id&&id.name||"the controller";
   if(b===0xfa){c.n=-1;c.run=true;c.t=now}else if(b===0xfb){c.run=true;c.t=now}else if(b===0xfc)c.run=false;else if(b===0xf8){c.t=now;if(c.run||now-c.note<4000)c.n++}else if((b&0xf0)===0x90)c.note=now}
+// where the music is, in beats: a drum machine's clock first, then the song, then the drums it hears, then the tempo setting
+function barPos(now){let c=null;for(const q of MC.values())if(now-q.t<500&&(q.run||now-q.note<4000)&&(!c||q.note>c.note))c=q;const bpm=+$("bpm").value;
+  if(c)return{src:"m"+c.name,pos:Math.max(0,c.n)/24,bpm,m:"Counting bars from "+c.name+"."};
+  if(songOn()&&SG.i)return{src:"s",pos:Math.max(0,SG.i[2]-1-SG.r.one),bpm:SG.r.bpm,m:"Counting the bars of this song."};
+  if(BT.ok&&A.ready&&sounding())return{src:"a",pos:BT.n-(BT.one||0),bpm:60/BT.T,m:"Counting bars from the drums it hears."};
+  return{src:"t",pos:CK.beats,bpm,m:"Counting bars at the Tempo below, "+bpm+" BPM."}}
 function colorTick(now){
   const dt=Math.min(500,now-CK.t);CK.t=now;CK.beats+=dt*$("bpm").value/60000;const by=$("colN").value;let m="";
   if($("randCol").checked&&by!=="rand"){
-    let c=null;for(const q of MC.values())if(now-q.t<500&&(q.run||now-q.note<4000)&&(!c||q.note>c.note))c=q;
-    let src,pos;if(c){src="m"+c.name;pos=Math.max(0,c.n)/24;m="Counting bars from "+c.name+"."}else if(songOn()&&SG.i){src="s";pos=Math.max(0,SG.i[2]-1-SG.r.one);m="Counting the bars of this song."}else if(BT.ok&&A.ready&&sounding()){src="a";pos=BT.n-(BT.one||0);m="Counting bars from the drums it hears."}else{src="t";pos=CK.beats;m="Counting bars at the Tempo below, "+$("bpm").value+" BPM."}
+    const c=barPos(now),src=c.src,pos=c.pos;m=c.m;
     const key=src+"|"+by,b=Math.floor(pos/(4*by));if(key!==CK.key||b<CK.b){CK.key=key;CK.b=b}else if(b>CK.b&&tv.paused){CK.b=b;nextColor(now)}}
   else CK.key="";
   if($("colMsg").textContent!==m)$("colMsg").textContent=m}
@@ -1484,7 +1521,7 @@ $("rec").onclick=()=>{
 };
 
 /* ---------- remembering the last session, in this browser only ---------- */
-const LS="datamosher.v1",UI=["subDirs","layBeat","layN","rulBeat","snare","snDo","snN","snsens","punch","vsens","amt","randType","randLay","randCol","colN","kickDo","everyN","sens","vol","autoBg","autoDo","autoN","bpm","vidSound","camMic","recAudio","recFps","expK"];
+const LS="datamosher.v1",UI=["subDirs","layBeat","layN","rulBeat","snare","snDo","snN","snsens","punch","vsens","amt","randType","typN","typS","randLay","randCol","colN","kickDo","everyN","sens","vol","autoBg","autoDo","autoN","bpm","vidSound","camMic","recAudio","recFps","expK"];
 let dbP=null,forgetting=!!WATCH,saveT=0,saveWait=0,saving=false,sid=Date.now(),lastLS="";
 const db=()=>dbP||(dbP=new Promise((ok,no)=>{const q=indexedDB.open("datamosher",1);q.onupgradeneeded=()=>q.result.createObjectStore("kv");q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error)}));
 async function kv(mode,fn){const d=await db();return new Promise((ok,no)=>{const t=d.transaction("kv",mode),q=fn(t.objectStore("kv"));t.oncomplete=()=>ok(q&&q.result);t.onerror=t.onabort=()=>no(t.error)})}
@@ -1507,9 +1544,10 @@ function cleanP(p){const o=Object.assign({},DEF);
   for(const k of SEL)if($(k).tagName==="SELECT"&&![...$(k).options].some(q=>q.value===o[k]))o[k]=DEF[k];
   return o}
 function setUI(u){if(u&&u.colN===undefined)u=Object.assign({},u,{randCol:true}); // saved before the color had a clock of its own
+  if(WATCH&&u&&u.typN===undefined)u=Object.assign({},u,{typN:"0"}); // a show made before drifting keeps playing the way it was made
   for(const i of UI){const e=$(i),v=(u||{})[i];if(v===undefined)continue;if(e.tagName==="SELECT"&&![...e.options].some(o=>o.value===v))continue;if(e.type==="checkbox"){if(e.checked!==!!v){e.checked=!!v;e.dispatchEvent(new Event("change"))}}else{e.value=v;if(e.type==="range")e.dispatchEvent(new Event("input"))}}}
 const readLS=k=>{try{const d=JSON.parse(localStorage.getItem(k));return d&&d.P?d:null}catch(e){return null}};
-function loadControls(){mine=readLS(LSD);$("clearDef").disabled=!mine;if(mine)$("defMsg").textContent="Reset all goes back to your saved defaults.";const d=readLS(LS)||mine;if(!d)return;P=cleanP(d.P);setUI(d.u);
+function loadControls(){mine=readLS(LSD);$("clearDef").disabled=!mine;if(mine)$("defMsg").textContent="Reset all goes back to your saved defaults.";const d=readLS(LS)||mine;if(!d)return;P=cleanP(d.P);setUI(d.u&&d.u.typN===undefined?Object.assign({},d.u,{randType:true}):d.u);
   if(mine&&mine.P.y0===undefined){mine.P=cleanP(mine.P);if(mine.P.y1===DEF.y1)mine.P.y1=P.y1}}
 /* looks: named settings kept as small files in one folder */
 const LK={dir:null,ok:false,sure:""},lkSay=t=>{$("lookMsg").textContent=t},lkCan=!!window.showDirectoryPicker;
