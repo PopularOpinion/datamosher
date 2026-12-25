@@ -756,8 +756,8 @@ $("folder").addEventListener("change",async e=>{
 const recent=[];
 // how many times each photo has been up, kept across a refresh: the next one always comes from those shown least,
 // and only a photo that really made it to the screen counts
-const SN="datamosher.shown";let shownN=new Map(),part=false,snT=0;try{shownN=new Map(JSON.parse(localStorage.getItem(SN))||[])}catch(e){}
-const saveShown=()=>{clearTimeout(snT);snT=setTimeout(()=>{try{localStorage.setItem(SN,JSON.stringify([...shownN].slice(-6000)))}catch(e){}},300)},least=()=>pool.reduce((a,e)=>Math.min(a,shownN.get(e.name)||0),1e9);
+const SN="datamosher.shown";let shownN=new Map(),part=false,snT=0;if(!WATCH)try{shownN=new Map(JSON.parse(localStorage.getItem(SN))||[])}catch(e){}
+const saveShown=()=>{if(WATCH)return;clearTimeout(snT);snT=setTimeout(()=>{try{localStorage.setItem(SN,JSON.stringify([...shownN].slice(-6000)))}catch(e){}},300)},least=()=>pool.reduce((a,e)=>Math.min(a,shownN.get(e.name)||0),1e9);
 function countPhoto(n){if(!pool.length)return;shownN.set(n,Math.min((shownN.get(n)||0)+1,least()+1));const m=least();if(m>0&&m<1e9&&!part){for(const [k,v] of shownN)v>m?shownN.set(k,v-m):shownN.delete(k)}saveShown();if(!dealing&&!/^(Loading|Reading|Folder changed)/.test($("folderMsg").textContent)&&!part)folderSay(leftSay())}
 function leftSay(){const m=least(),n=pool.filter(e=>(shownN.get(e.name)||0)>m).length;return pool.length+" photos in "+folderName+". "+(n?n+" shown, "+(pool.length-n)+" to go before any repeat.":"Each one shows once before any repeat.")}
 function draw(){const row=new Set(items.filter(i=>i.folder&&!i.shownAt).map(i=>i.name)),q=new Set(Q.map(g=>g[1])),now=pic&&pic.folder?pic.name:"";let c=pool.filter(e=>!q.has(e.name)&&!pend.has(e.name)&&!row.has(e.name));if(!c.length)return null;
@@ -769,7 +769,7 @@ const openPhoto=async e=>{let f=e;if(small.has(e.name)){f=small.get(e.name);cons
 const decode=f=>new Promise(r=>{const u=URL.createObjectURL(f),i=new Image(),end=x=>{URL.revokeObjectURL(u);r(x)};i.onload=()=>{let c=null;try{c=shrink(i)}catch(e){}end(c)};i.onerror=()=>end(null);i.src=u});
 // up to a dozen photos wait ready in the background, so Next, Shuffle, Randomize and a drum can change them at once.
 // Three load side by side; one that hangs, as files still in the cloud can, stops holding a place and joins whenever it arrives
-const AHEAD=12;let Q=[],pend=new Set(),handJob=0,loading=0,stuck=0,badN=0,owed=false;
+const AHEAD=WATCH&&WATCH!=="preview"&&Math.min(screen.width,screen.height)>=600?20:12;let Q=[],pend=new Set(),handJob=0,loading=0,stuck=0,badN=0,owed=false;
 async function fill(){
   while(loading<3&&stuck<12&&pool.length&&Q.length+loading<Math.min(AHEAD,Math.max(1,pool.length-1))){const f=draw();if(!f)return;
     const job=handJob,n=f.name;loading++;pend.add(n);let slow=false;const done=()=>{if(slow)stuck--;else loading--};
@@ -788,7 +788,7 @@ function playRow(n){
 }
 async function deal(){
   if(dealing||!pool.length)return;const job=handJob;
-  if(!Q.length){dealing=true;$("folderBtn").disabled=true;$("folderMsg").textContent="Loading photos.";fill();const want=Math.min(DEAL,Math.max(1,pool.length-1)),t0=performance.now();
+  if(!Q.length){dealing=true;$("folderBtn").disabled=true;$("folderMsg").textContent="Loading photos.";fill();const want=Math.min(WATCH?10:DEAL,Math.max(1,pool.length-1)),t0=performance.now();
     while(job===handJob&&Q.length<want&&(loading||stuck)&&!(Q.length&&performance.now()-t0>3000)&&performance.now()-t0<20000)await new Promise(q=>setTimeout(q,60));
     dealing=false;$("folderBtn").disabled=false;$("shuffle").disabled=!pool.length}
   if(job!==handJob)return;if(Q.length){$("folderMsg").textContent="";playRow(DEAL);folderSay(leftSay()+(badN?" Skipped "+badN+" this browser can't read.":""))}
@@ -1483,10 +1483,10 @@ async function saveBin(){
 }
 // small copies of every photo (up to 400) are kept, made one at a time, so nothing is missing after a refresh even without the folder
 let poolT=0,poolJob=0;function poolSoon(h){clearTimeout(poolT);poolJob++;poolT=setTimeout(()=>savePool(h),5000)}
-async function savePool(h){
+async function savePool(h,quick){ // quick: enough for a preview, without the pauses
   const job=++poolJob;if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
   await put("handle",h);const store=async()=>{const have=pool.filter(e=>small.has(e.name)).slice(0,400).map(e=>small.get(e.name));if(have.length&&!await put("pool",{name:folderName,files:have,total:pool.length}))await put("pool",{name:folderName,files:have.slice(0,40),total:pool.length})};
-  let n=0;for(const e of pool.slice(0,400)){if(small.has(e.name))continue;const c=await Promise.race([openPhoto(e).catch(()=>null),new Promise(q=>setTimeout(q,7000))]);if(job!==poolJob)return;if(c){await shrinkKeep(e.name,c[0]);c[0].width=c[0].height=0}if(++n===20)await store();await new Promise(q=>setTimeout(q,500));if(job!==poolJob)return}
+  let n=0;for(const e of pool.slice(0,400)){if(quick&&small.size>=40)break;if(small.has(e.name))continue;const c=await Promise.race([openPhoto(e).catch(()=>null),new Promise(q=>setTimeout(q,7000))]);if(job!==poolJob)return;if(c){await shrinkKeep(e.name,c[0]);c[0].width=c[0].height=0}if(++n===20)await store();if(!quick)await new Promise(q=>setTimeout(q,500));if(job!==poolJob)return}
   await store();
 }
 /* a folder of motion clips: one is always loaded ahead, so a roll cuts straight to it */
@@ -1627,20 +1627,20 @@ const shSay=t=>{$("shMsg").textContent=t},SHK="datamosher.show";
 try{const q=JSON.parse(localStorage.getItem(SHK)||"{}");$("shTitle").value=q.title||"";$("shArtist").value=q.artist||""}catch(e){}
 for(const i of ["shTitle","shArtist"])$(i).addEventListener("input",()=>{try{localStorage.setItem(SHK,JSON.stringify({title:$("shTitle").value.trim(),artist:$("shArtist").value.trim()}))}catch(e){}});
 $("shPrev").onclick=async()=>{if(!A.file){shSay("Add the song first, with Add audio loop in section 07.");return}
-  const w=window.open("","_blank");shSay("Saving what you have loaded.");if(A.el&&!A.el.paused)$("audPlay").click();lastLS="";saveControls();await saveBin().catch(()=>{});await put("audio",A.file);if(pool.length)await savePool(dirH).catch(()=>{});
+  const w=window.open("","_blank");shSay("Saving what you have loaded.");if(A.el&&!A.el.paused)$("audPlay").click();lastLS="";saveControls();await saveBin().catch(()=>{});await put("audio",A.file);if(pool.length){await savePool(dirH,true).catch(()=>{});poolSoon(dirH)}
   const u=location.pathname+"?watch=preview";if(w)w.location=u;else location.href=u;shSay("The preview is open in a new tab.")};
-const jpg=c=>new Promise(r=>{const d=dims({el:c}),k=Math.min(1,1400/Math.max(d[0],d[1])),o=document.createElement("canvas");o.width=Math.round(d[0]*k);o.height=Math.round(d[1]*k);const x=o.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,o.width,o.height);x.imageSmoothingQuality="high";x.drawImage(c,0,0,o.width,o.height);o.toBlob(r,"image/jpeg",.82)});
+const jpg=c=>new Promise(r=>{const d=dims({el:c}),k=Math.min(1,1400/Math.max(d[0],d[1])),o=document.createElement("canvas");o.width=Math.round(d[0]*k);o.height=Math.round(d[1]*k);const x=o.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,o.width,o.height);x.imageSmoothingQuality="high";x.drawImage(c,0,0,o.width,o.height);o.toBlob(r,"image/webp",.8)});
 $("shMake").onclick=async()=>{if(!A.file){shSay("Add the song first, with Add audio loop in section 07.");return}const title=$("shTitle").value.trim();if(!title){shSay("Type the song title first.");$("shTitle").focus();return}
   if(!window.showDirectoryPicker){shSay("Making the folder needs Chrome on a computer.");return}
   let h;try{h=await window.showDirectoryPicker({id:"shows",mode:"readwrite",startIn:"documents"})}catch(e){if(e.name!=="AbortError")shSay("The browser wouldn't open that folder. Try one inside Documents.");return}
   $("shMake").disabled=true;try{const slug=title.toLowerCase().normalize("NFD").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,50)||"song",d=await h.getDirectoryHandle("viewer "+slug,{create:true}),W1=async(n,b)=>{const w=await(await d.getFileHandle(n,{create:true})).createWritable();await w.write(b);await w.close()};
     const ext=n=>(n.match(/\.([a-z0-9]+)$/i)||["","mp3"])[1].toLowerCase(),song="song."+ext(A.file.name);await W1(song,A.file);
-    const photos=[],list=pool.length?pool.slice().sort(()=>Math.random()-.5).slice(0,60):items.filter(i=>i.kind==="photo").map(i=>i);
-    for(const e of list){const c=e.el?e.el:(await openPhoto(e)||[])[0];if(!c)continue;const n="photo-"+String(photos.length+1).padStart(2,"0")+".jpg";await W1(n,await jpg(c));photos.push(n);shSay("Packing photo "+photos.length+" of "+list.length+".")}
+    let kb=0;const photos=[],list=pool.length?pool.slice().sort(()=>Math.random()-.5).slice(0,400):items.filter(i=>i.kind==="photo").map(i=>i);
+    for(const e of list){const c=e.el?e.el:(await openPhoto(e)||[])[0];if(!c)continue;const n="photo-"+String(photos.length+1).padStart(3,"0")+".webp",z=await jpg(c);if(!e.el)c.width=c.height=0;await W1(n,z);kb+=z.size/1024;photos.push(n);shSay("Packing photo "+photos.length+" of "+list.length+".")}
     const clips=[],cl=MF.pool.length?MF.pool.slice().sort(()=>Math.random()-.5):items.filter(i=>i.kind==="video"&&i.file).map(i=>i.file);let big=0;
     for(let f of cl){if(clips.length>5)break;if(f.getFile)f=await f.getFile();if(f.size>25e6){big++;continue}const n="clip-"+(clips.length+1)+"."+ext(f.name);await W1(n,f);clips.push(n)}
     await W1("show.json",JSON.stringify({title,artist:$("shArtist").value.trim(),slug,song,photos,clips,P,u:getUI()},null,1));
-    shSay("Made the folder viewer "+slug+" in "+h.name+": the song, "+photos.length+" photos and "+clips.length+(clips.length===1?" clip":" clips")+"."+(big?" Left out "+big+" clips over 25 MB.":"")+(A.file.size>2e7?" The song file is large, so an MP3 would load faster.":""))}
+    shSay("Made the folder viewer "+slug+" in "+h.name+": the song, "+photos.length+" photos ("+Math.max(1,Math.round(kb/1024))+" MB) and "+clips.length+(clips.length===1?" clip":" clips")+"."+(big?" Left out "+big+" clips over 25 MB.":"")+(A.file.size>2e7?" The song file is large, so an MP3 would load faster.":""))}
   catch(e){shSay("Couldn't finish the folder. Try again.")}$("shMake").disabled=false};
 function wShape(){const a=clamp(innerWidth/innerHeight,.45,2.4);if(Math.abs(a-WS.ar)<.02)return false;WS.ar=a;return true}
 async function watchLoad(){ // a published show: its own files, dealt from the server a few at a time
