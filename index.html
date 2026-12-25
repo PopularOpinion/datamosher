@@ -199,6 +199,7 @@ input[type=color]{width:100%;height:32px;padding:0;border:1.5px solid var(--line
   <label class="btn" for="audFile" style="display:block" tabindex="0">Add audio loop</label>
   <input id="audFile" type="file" accept="audio/*,.mp3,.wav,.m4a,.aif,.aiff,.ogg,.flac" hidden>
   <p class="hint" id="audName">No audio loaded.</p>
+  <p class="hint" id="songMsg" role="status"></p>
   <div class="row"><button class="primary" id="audPlay" disabled>Play loop</button><span class="dot" id="kickDot" title="Kick detected"></span></div>
   <p class="hint" id="kickMsg"></p>
   <label class="chk"><input type="checkbox" id="vidSound" checked> Play the video clip's sound (also drives the kick)</label>
@@ -217,6 +218,7 @@ input[type=color]{width:100%;height:32px;padding:0;border:1.5px solid var(--line
   <div class="sl"><div class="top"><span>Kick sensitivity</span><span class="val" id="sensVal">38</span></div><input type="range" id="sens" min="1" max="100" value="38" aria-label="Kick sensitivity"></div>
   <div class="row"><label class="chk" style="flex:1;width:auto;margin:0"><input type="checkbox" id="snare"> Snare changes the photo</label><span class="dot" id="snareDot" style="flex:none" title="Snare detected"></span></div>
   <div class="row"><label for="snDo">Snare does</label><select id="snDo"><option value="flip">Flip to the last photo and back</option><option value="next">Next photo</option></select></div>
+  <div class="row"><label for="snN">On</label><select id="snN"><option value="1">Every snare</option><option value="2">Every 2nd snare</option><option value="4">Every 4th snare</option></select></div>
   <div class="sl"><div class="top"><span>Snare sensitivity</span><span class="val" id="snsensVal">50</span></div><input type="range" id="snsens" min="1" max="100" value="50" aria-label="Snare sensitivity"></div>
   <div class="sl"><div class="top"><span>Volume</span><span class="val" id="volVal">80%</span></div><input type="range" id="vol" min="0" max="100" value="80" aria-label="Volume"></div>
 
@@ -1170,7 +1172,7 @@ function frame(now){
   requestAnimationFrame(frame);
   if(WATCH&&!WS.on)return;
   if(!pic||gl.isContextLost())return;
-  kickTick();autoTick(now);layTick(now);colorTick(now);rollCard(1500);detectTick(now);if(P.mouth&&P.mEvery>0&&(mouthAlpha()===1)&&now-mouthT>P.mEvery*1000)newMouth();
+  kickTick();songTick(now);autoTick(now);layTick(now);colorTick(now);rollCard(1500);detectTick(now);if(P.mouth&&P.mEvery>0&&(mouthAlpha()===1)&&now-mouthT>P.mEvery*1000)newMouth();
   const dt=Math.min(.1,(now-last)/1000||0);last=now;acc+=dt*P.speed;
   let n=Math.min(2,Math.floor(acc));acc-=Math.floor(acc);
   if(!n&&!layDirty)return;
@@ -1184,7 +1186,7 @@ function frame(now){
 /* ---------- audio and kick ---------- */
 const A={el:null,ctx:null,count:0,count2:0,voice:false,ears:null,ready:false};
 $("audFile").addEventListener("change",e=>{const f=e.target.files[0];e.target.value="";if(!f)return;
-  if(A.el)A.el.pause();if(A.url)URL.revokeObjectURL(A.url);A.url=URL.createObjectURL(f);A.file=f;put("audio",f);
+  if(A.el)A.el.pause();if(A.url)URL.revokeObjectURL(A.url);A.url=URL.createObjectURL(f);A.file=f;put("audio",f);studyFile(f);
   makeLoop();
   A.el.src=A.url;$("audName").textContent=f.name;$("audPlay").disabled=false;$("audPlay").textContent="Play loop";A.count=A.count2=0});
 document.querySelector('label[for=audFile]').addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();$("audFile").click()}});
@@ -1218,6 +1220,62 @@ $("sens").addEventListener("input",()=>{$("sensVal").textContent=$("sens").value
 $("vol").addEventListener("input",()=>{$("volVal").textContent=$("vol").value+"%";if(A.gain&&tv.paused)A.gain.gain.value=$("vol").value/100});
 $("bpm").addEventListener("input",()=>{$("bpmVal").textContent=$("bpm").value+" BPM"});
 $("everyN").addEventListener("input",()=>{A.count=0});
+/* ---------- a song file is studied whole before it plays, so every kick, snare and beat in it is known in advance ---------- */
+function studySong(x,sr){
+  // half the rate is plenty, and four times quicker
+  while(sr>30000){const y=new Float32Array(x.length>>1);for(let i=0;i<y.length;i++)y[i]=(x[2*i]+x[2*i+1])/2;x=y;sr/=2}
+  const N=1024,hop=Math.round(sr*.01),fps=sr/hop,F=Math.max(0,Math.floor((x.length-N)/hop)),B=32;if(F<fps*6)return null;
+  const win=new Float32Array(N),re=new Float32Array(N),im=new Float32Array(N),rev=new Uint16Array(N),co=new Float32Array(N/2),si=new Float32Array(N/2);
+  for(let i=0;i<N;i++){win[i]=.5-.5*Math.cos(2*Math.PI*i/N);let r=0;for(let b=0;b<10;b++)if(i>>b&1)r|=1<<(9-b);rev[i]=r}for(let i=0;i<N/2;i++){co[i]=Math.cos(2*Math.PI*i/N);si[i]=-Math.sin(2*Math.PI*i/N)}
+  const fr=i=>40*Math.pow(10000/40,i/B),lo=[],hz=[];for(let i=0;i<=B;i++)lo.push(Math.max(i+1,Math.round(fr(i)*N/sr)));for(let i=1;i<=B;i++)if(lo[i]<=lo[i-1])lo[i]=lo[i-1]+1;for(let i=0;i<B;i++)hz.push((lo[i]+lo[i+1])/2*sr/N);
+  const E=new Float32Array(F*B);
+  for(let t=0;t<F;t++){for(let i=0;i<N;i++){re[rev[i]]=x[t*hop+i]*win[i];im[i]=0}
+    for(let s=2;s<=N;s*=2){const h=s/2,d=N/s;for(let i=0;i<N;i+=s)for(let j=0;j<h;j++){const c=co[j*d],q=si[j*d],a=i+j,b=a+h,u=re[b]*c-im[b]*q,v=re[b]*q+im[b]*c;re[b]=re[a]-u;im[b]=im[a]-v;re[a]+=u;im[a]+=v}}
+    for(let b=0;b<B;b++){let s=0;for(let k=lo[b];k<lo[b+1];k++)s+=re[k]*re[k]+im[k]*im[k];E[t*B+b]=Math.sqrt(s/(lo[b+1]-lo[b]))}}
+  // how much each band jumps, against what that band usually does
+  const X=new Float32Array(F*B),O=new Float32Array(F);
+  for(let b=0;b<B;b++){let m=0;for(let t=0;t<F;t++)m+=E[t*B+b];m=m/F+1e-9;let v=0;for(let t=4;t<F;t++){const L=q=>Math.log(1+3*E[q*B+b]/m),d=Math.max(0,L(t)-Math.max(L(t-2),L(t-3),L(t-4)));X[t*B+b]=d;v+=d*d}v=Math.sqrt(v/F)+1e-6;for(let t=0;t<F;t++){X[t*B+b]/=v;O[t]+=X[t*B+b]/B}}
+  // tempo: the spacing at which the jumps best line up with themselves
+  let mean=0;for(const v of O)mean+=v/F;const ac=l=>{let s=0;const a=Math.floor(l),w=l-a;for(let t=0;t+a+1<F;t++)s+=(O[t]-mean)*((O[t+a]-mean)*(1-w)+(O[t+a+1]-mean)*w);return s/(F-l)};
+  let best=-1e9,P=50;for(let m=76;m<=176;m+=.5){const l=60/m*fps,w=Math.exp(-.5*(Math.log2(m/118)/.7)**2),s=(ac(l)+.6*ac(2*l)+.6*ac(4*l))*w;if(s>best){best=s;P=l}}
+  const follow=P=>{
+  // beats: the best chain of jumps about that far apart, so a band that speeds up is followed
+  const C=new Float32Array(F),K=new Int32Array(F).fill(-1),S=new Float32Array(F);for(let t=1;t<F-1;t++)S[t]=(O[t-1]+2*O[t]+O[t+1])/4;
+  for(let t=0;t<F;t++){let b=0,k=-1;for(let q=Math.round(P*.6);q<=P*1.6;q++){const u=t-q;if(u<0)break;const v=C[u]-90*Math.log(q/P)**2*.12;if(k<0||v>b){b=v;k=u}}C[t]=S[t]+(k>=0?Math.max(0,b):0);K[t]=k>=0&&b>0?k:-1}
+  let e=F-1;for(let t=Math.max(0,F-Math.round(P));t<F;t++)if(C[t]>C[e])e=t;const beats=[];for(;e>=0;e=K[e])beats.unshift(e);if(beats.length<16)return null;
+  // what every other beat has that its neighbours don't: that is the snare, or on the other side the kick
+  const R=beats.map(t=>{const v=new Float32Array(B);for(let u=Math.max(0,t-3);u<=Math.min(F-1,t+4);u++)for(let b=0;b<B;b++)v[b]=Math.max(v[b],X[u*B+b]);return v});
+  let D=new Float32Array(B);const par=[];for(let pass=0;pass<4;pass++){const G=new Float32Array(B);for(let w=0;w*8<R.length;w++){const d=new Float32Array(B);let n=0;for(let i=w*8-4;i<w*8+12;i++)if(R[i]){for(let b=0;b<B;b++)d[b]+=(i&1?1:-1)*R[i][b];n++}
+      let z=0;for(let b=0;b<B;b++)z+=d[b]*(pass?D[b]:G[b]);const s=z<0?-1:1;par[w]=s;for(let b=0;b<B;b++)G[b]+=s*d[b]/n}D=G}
+  let up=0;for(let b=0;b<B;b++)up+=D[b]*(hz[b]>250?1:hz[b]<130?-1.6:0);if(up<0){D=D.map(v=>-v);par.forEach((v,i)=>par[i]=-v)}
+  const W=D.map((v,b)=>hz[b]>160?Math.max(0,v):Math.min(0,v)*.5),sc=v=>{let s=0;for(let b=0;b<B;b++)s+=W[b]*Math.min(4,v[b]);return s},odd=i=>(i&1?1:-1)*par[Math.min(par.length-1,i>>3)]>0;
+  const sco=R.map(sc),med=a=>{a=a.slice().sort((p,q)=>p-q);return a[a.length>>1]||0},hi=med(sco.filter((_,i)=>odd(i))),lw=med(sco.filter((_,i)=>!odd(i)));
+  let v=0,mo=0,me=0,no=0,ne=0;sco.forEach((q,i)=>{if(odd(i)){mo+=q;no++}else{me+=q;ne++}});mo/=no||1;me/=ne||1;sco.forEach((q,i)=>{v+=(q-(odd(i)?mo:me))**2});
+  return{P,beats,R,odd,sc,med,hi,lw,clear:(mo-me)/Math.sqrt(v/sco.length+1e-6)}};
+  let go=follow(P);{const m=60*fps/P;for(const q of [m<82?P/2:0,m>150?P*2:0])if(q){const g=follow(q);if(g&&(!go||g.clear>go.clear*1.35))go=g}}if(!go)return null;const{beats,R,odd,sc,med,hi,lw}=go;
+  const Z=new Float32Array(F),Lk=new Float32Array(F);for(let t=0;t<F;t++){const v=X.subarray(t*B,t*B+B);Z[t]=sc(v);for(let b=0;b<B;b++)if(hz[b]<130)Lk[t]+=v[b]}
+  const near=new Float32Array(F).fill(0);beats.forEach((t,i)=>{for(let u=Math.max(0,t-5);u<=Math.min(F-1,t+5);u++)near[u]=odd(i)?1:-1});
+  // the jump is strongest just after the hit starts, and a window centre sits half a window in
+  const at=t=>+((t*hop+N*.5-hop*1.5)/sr).toFixed(3),pick=(A,th,gap)=>{const o=[];for(let t=2;t<F-2;t++)if(A[t]>=A[t-1]&&A[t]>A[t+1]&&A[t]>th(t)){if(o.length&&t-o[o.length-1]<gap){if(A[t]>A[o[o.length-1]])o[o.length-1]=t}else o.push(t)}return o};
+  const span=hi-lw,peak=pick(Z,t=>lw+span*(near[t]>0?.22:near[t]<0?1.05:.95),Math.round(.13*fps)).filter(t=>Z[t]>0);
+  const kb=[],kb1=[];beats.forEach((t,i)=>{let m=0;for(let u=Math.max(0,t-3);u<=Math.min(F-1,t+4);u++)m=Math.max(m,Lk[u]);kb1.push(m);if(!odd(i))kb.push(m)});const kt=med(kb),deep=new Uint8Array(F);for(const t of peak)for(let u=t-5;u<=t+5;u++)if(u>=0&&u<F)deep[u]=1; // a snare's own thump isn't a kick
+  const kick=pick(Lk,t=>kt*(deep[t]?.9:near[t]?.55:.68),Math.round(.13*fps)),four=[0,0,0,0];beats.forEach((_,i)=>{four[i&3]+=(odd(i)?-9:0)+kb1[i]});let one=0;for(let i=1;i<4;i++)if(four[i]>four[one])one=i;
+  return{one,bpm:Math.round(60*fps/med(beats.slice(1).map((t,i)=>t-beats[i]))*10)/10,beats:beats.map(at),snares:peak.map(at),kicks:kick.map(at),sure:+(span/(Math.abs(hi)+Math.abs(lw)+1e-6)).toFixed(2)}
+}
+const SG={r:null,job:0,i:null,t:0},songOn=()=>!!(SG.r&&A.el&&!A.el.paused&&!vidAudible()&&!micLive());
+const songSay=t=>{const e=$("songMsg");if(e.textContent!==t)e.textContent=t};
+async function studyFile(f){const job=++SG.job;SG.r=null;SG.i=null;songSay("Listening through the song.");let r=null,L=0;
+  try{const b=await new OfflineAudioContext(1,1,44100).decodeAudioData(await f.arrayBuffer());if(job!==SG.job)return;L=b.duration;const n=b.length,x=new Float32Array(L<24?n*Math.ceil(24/L+1):Math.min(n,b.sampleRate*1200)),c=b.numberOfChannels;
+    for(let q=0;q<c;q++){const d=b.getChannelData(q);for(let i=0;i<x.length;i++)x[i]+=d[i%n]/c}
+    const u=URL.createObjectURL(new Blob(["onmessage=e=>postMessage(("+studySong+")(...e.data))"],{type:"text/javascript"})),w=new Worker(u);r=await new Promise((ok,no)=>{w.onmessage=e=>ok(e.data);w.onerror=no;w.postMessage([x,b.sampleRate],[x.buffer])});w.terminate();URL.revokeObjectURL(u);
+    // a short loop was heard several times over: keep the second pass
+    if(r&&L<24){const cut=a=>a.filter(t=>t>=L-.03&&t<2*L-.03).map(t=>+Math.max(0,t-L).toFixed(3)),k=r.beats.findIndex(t=>t>=L-.03);r.one=(((r.one-k)%4)+4)%4;for(const q of ["beats","snares","kicks"])r[q]=cut(r[q])}}catch(e){r=null}
+  if(job!==SG.job)return;SG.r=okHits(r);songSay(SG.r?"Knows this song: "+r.kicks.length+" kicks and "+r.snares.length+" snares, "+Math.round(r.bpm)+" BPM.":"Couldn't map this one ahead of time, so it listens as it plays.")}
+function okHits(r){const L=a=>Array.isArray(a)&&a.length<20000&&a.every(t=>typeof t==="number"&&t>=0);return r&&L(r.beats)&&L(r.snares)&&L(r.kicks)&&r.beats.length>3?{one:+r.one&3,bpm:clamp(+r.bpm||120,40,240),beats:r.beats,snares:r.snares,kicks:r.kicks}:null}
+// fires whatever the song has reached since the last frame; a jump or a loop just starts again from there
+function songTick(now){if(!songOn()){SG.i=null;return}const t=A.el.currentTime+.012,z=["kicks","snares","beats"],find=(a,x)=>{let l=0,h=a.length;while(l<h){const m=l+h>>1;a[m]<x?l=m+1:h=m}return l};
+  if(!SG.i||t<SG.t-.05||t>SG.t+.6)SG.i=z.map(k=>find(SG.r[k],Math.max(0,t-.03)));SG.t=t;
+  z.forEach((k,j)=>{const a=SG.r[k];let n=0;while(SG.i[j]<a.length&&a[SG.i[j]]<=t){SG.i[j]++;n++}if(!n||!tv.paused)return;if(j===0){A.count2++;beat()}else if(j===1)snareHit();else onBeat(SG.i[2]-1-SG.r.one,now)})}
 /*beat*/
 // finds the pulse in the drums: tries every tempo from 80 to 160 against the hits of the last eight seconds, keeps the one whose beats land
 // on the most of them, then runs its own count, nudged by each new hit, so a missing or extra kick doesn't throw it off
@@ -1236,8 +1294,9 @@ const BT={on:[],T:0,next:0,n:0,bar:[0,0,0,0],ok:false,last:-9,
 /*end beat*/
 // a new layout every so many beats: the music's beats while there are drums to follow, the silent tempo's otherwise
 const LB={at:-9,t0:0};
-function layTick(now){if(!tv.paused)return;if(!($("layBeat").checked||WATCH)){if(BT.ok&&A.ready&&sounding())BT.run(A.ctx.currentTime,()=>{});return}const n=+$("layN").value;
-  if(BT.ok&&A.ready&&sounding())BT.run(A.ctx.currentTime,c=>{const rn=+$("autoN").value;if(WATCH&&$("autoBg").checked&&((c%rn)+rn)%rn===0){if($("autoDo").value==="photo"){acc=Math.max(acc,1);autoDoIt();if(!$("layBeat").checked||((c%n)+n)%n)return}else{LB.at=now;acc=Math.max(acc,1);$("rand").click();return}}if($("layBeat").checked&&((c%n)+n)%n===0&&now-LB.at>BT.T*n*550){LB.at=now;acc=Math.max(acc,1);$("layBtn").click()}});
+function onBeat(c,now){const n=+$("layN").value,T=songOn()?60/SG.r.bpm:BT.T;const rn=+$("autoN").value;if((WATCH||songOn())&&$("autoBg").checked&&((c%rn)+rn)%rn===0){if($("autoDo").value==="photo"){acc=Math.max(acc,1);autoDoIt();if(!$("layBeat").checked||((c%n)+n)%n)return}else{LB.at=now;acc=Math.max(acc,1);$("rand").click();return}}if($("layBeat").checked&&((c%n)+n)%n===0&&now-LB.at>T*n*550){LB.at=now;acc=Math.max(acc,1);$("layBtn").click()}}
+function layTick(now){if(!tv.paused)return;if(songOn()){const m="Counting the beats of this song, "+Math.round(SG.r.bpm)+" BPM.";if($("layMsg").textContent!==m)$("layMsg").textContent=m;return}if(!($("layBeat").checked||WATCH)){if(BT.ok&&A.ready&&sounding())BT.run(A.ctx.currentTime,()=>{});return}const n=+$("layN").value;
+  if(BT.ok&&A.ready&&sounding())BT.run(A.ctx.currentTime,c=>onBeat(c,now));
   else if($("autoBg").checked&&!(A.ready&&playingSound())){const iv=60000/$("bpm").value*n;if(now-LB.at>=iv){LB.at=now-LB.at>iv*2?now:LB.at+iv;$("layBtn").click()}}
   const m=BT.ok&&A.ready&&sounding()?"Following the drums at "+Math.round(60/BT.T)+" BPM.":A.ready&&playingSound()?"Listening for the beat.":$("autoBg").checked?"No drums playing, so it counts by the silent tempo.":"Waiting for drums.";if($("layMsg").textContent!==m)$("layMsg").textContent=m}
 // the changing color moves on by the bar: counted from a drum machine's own clock if one is running, else from the drums it hears, else from the tempo setting
@@ -1248,7 +1307,7 @@ function colorTick(now){
   const dt=Math.min(500,now-CK.t);CK.t=now;CK.beats+=dt*$("bpm").value/60000;const by=$("colN").value;let m="";
   if($("randCol").checked&&by!=="rand"){
     let c=null;for(const q of MC.values())if(now-q.t<500&&(q.run||now-q.note<4000)&&(!c||q.note>c.note))c=q;
-    let src,pos;if(c){src="m"+c.name;pos=Math.max(0,c.n)/24;m="Counting bars from "+c.name+"."}else if(BT.ok&&A.ready&&sounding()){src="a";pos=BT.n-(BT.one||0);m="Counting bars from the drums it hears."}else{src="t";pos=CK.beats;m="Counting bars at the Tempo below, "+$("bpm").value+" BPM."}
+    let src,pos;if(c){src="m"+c.name;pos=Math.max(0,c.n)/24;m="Counting bars from "+c.name+"."}else if(songOn()&&SG.i){src="s";pos=Math.max(0,SG.i[2]-1-SG.r.one);m="Counting the bars of this song."}else if(BT.ok&&A.ready&&sounding()){src="a";pos=BT.n-(BT.one||0);m="Counting bars from the drums it hears."}else{src="t";pos=CK.beats;m="Counting bars at the Tempo below, "+$("bpm").value+" BPM."}
     const key=src+"|"+by,b=Math.floor(pos/(4*by));if(key!==CK.key||b<CK.b){CK.key=key;CK.b=b}else if(b>CK.b&&tv.paused){CK.b=b;nextColor(now)}}
   else CK.key="";
   if($("colMsg").textContent!==m)$("colMsg").textContent=m}
@@ -1256,7 +1315,7 @@ function nextColor(now){yT=now;const was=P.yOn;P.yOn=1;useY((P.yi+1+Math.floor(M
 // every snare flips to the photo before this one, and the next snare flips back. The layout and settings stay put
 let snareT=0;
 function snareHit(){const d=$("snareDot");d.classList.add("hit");clearTimeout(snareT);snareT=setTimeout(()=>d.classList.remove("hit"),90);
-  if(!$("snare").checked)return;if($("snDo").value==="next"||!BK.ok){acc=Math.max(acc,1);nextPhoto();return}BK.flip=!BK.flip;shown().stamp=-1;picDirty=true;TR.pts=null;acc=Math.max(acc,1);keyframe()}
+  if(!$("snare").checked||(A.sn=(A.sn||0)+1)%+$("snN").value)return;if($("snDo").value==="next"||!BK.ok){acc=Math.max(acc,1);nextPhoto();return}BK.flip=!BK.flip;shown().stamp=-1;picDirty=true;TR.pts=null;acc=Math.max(acc,1);keyframe()}
 let kickT=0,autoLast=0,jolt=0;
 function beat(){jolt=1;acc=Math.max(acc,1); // draw it on the very next frame
   const d=$("kickDot");d.classList.add("hit");clearTimeout(kickT);kickT=setTimeout(()=>d.classList.remove("hit"),90);
@@ -1265,7 +1324,7 @@ function beat(){jolt=1;acc=Math.max(acc,1); // draw it on the very next frame
 const autoSay=()=>{const t=60/$("bpm").value*$("autoN").value;$("autoMsg").textContent=$("autoBg").checked?"A change every "+(t<10?t.toFixed(1).replace(".0",""):Math.round(t))+(t===1?" second.":" seconds."):"Off. Randomize still works by hand."};
 for(const i of ["autoBg","autoN","bpm"])$(i).addEventListener("input",()=>{autoLast=performance.now();autoSay()});
 function nextPhoto(){if(pool.length){rollPhoto();return}const o=items.filter(i=>i.kind==="photo"&&i!==pic);if(o.length)setPic(o[Math.floor(Math.random()*o.length)])}
-function autoTick(now){if((WATCH&&BT.ok&&playingSound())||!$("autoBg").checked||!tv.paused){autoLast=now;return}const iv=60000/$("bpm").value*$("autoN").value;if(!autoLast)autoLast=now;
+function autoTick(now){if(songOn()||(WATCH&&BT.ok&&playingSound())||!$("autoBg").checked||!tv.paused){autoLast=now;return}const iv=60000/$("bpm").value*$("autoN").value;if(!autoLast)autoLast=now;
   if(now-autoLast>=iv){autoLast=now-autoLast>iv*2?now:autoLast+iv;acc=Math.max(acc,1);autoDoIt()}}
 function autoDoIt(){if($("autoDo").value==="photo"){rollCard();rollZoom();nextPhoto()}else $("rand").click()}
 function kickTick(){
@@ -1312,7 +1371,7 @@ const EARS=`registerProcessor("ears",class extends AudioWorkletProcessor{
 function listen(){
   if(!A.ctx.audioWorklet)return;const u=URL.createObjectURL(new Blob([EARS],{type:"text/javascript"}));
   A.ctx.audioWorklet.addModule(u).then(()=>{const e=A.ears=new AudioWorkletNode(A.ctx,"ears",{numberOfInputs:2,numberOfOutputs:1});A.an.connect(e,0,0);A.vad.connect(e,0,1);e.connect(A.ctx.destination);
-    e.port.onmessage=m=>{if("voice" in m.data)A.voice=m.data.voice;else if(m.data.snare){BT.hit(m.data.t,1);snareHit()}else{BT.hit(m.data.t,0);A.count2++;beat()}};tune()}).catch(x=>console.error(x));
+    e.port.onmessage=m=>{if("voice" in m.data)A.voice=m.data.voice;else if(songOn())return;else if(m.data.snare){BT.hit(m.data.t,1);snareHit()}else{BT.hit(m.data.t,0);A.count2++;beat()}};tune()}).catch(x=>console.error(x));
 }
 function tune(){if(A.ears)A.ears.port.postMessage({ks:$("sens").value/100,vs:$("vsens").value/100,ss:$("snsens").value/100})}
 $("sens").addEventListener("input",tune);$("snsens").addEventListener("input",()=>{$("snsensVal").textContent=$("snsens").value;tune()});$("vsens").addEventListener("input",()=>{$("vsensVal").textContent=$("vsens").value;tune()});
@@ -1414,7 +1473,7 @@ $("rec").onclick=()=>{
 };
 
 /* ---------- remembering the last session, in this browser only ---------- */
-const LS="datamosher.v1",UI=["subDirs","layBeat","layN","snare","snDo","snsens","punch","vsens","amt","randType","randLay","randCol","colN","kickDo","everyN","sens","vol","autoBg","autoDo","autoN","bpm","vidSound","camMic","recAudio","recFps","expK"];
+const LS="datamosher.v1",UI=["subDirs","layBeat","layN","snare","snDo","snN","snsens","punch","vsens","amt","randType","randLay","randCol","colN","kickDo","everyN","sens","vol","autoBg","autoDo","autoN","bpm","vidSound","camMic","recAudio","recFps","expK"];
 let dbP=null,forgetting=!!WATCH,saveT=0,saveWait=0,saving=false,sid=Date.now(),lastLS="";
 const db=()=>dbP||(dbP=new Promise((ok,no)=>{const q=indexedDB.open("datamosher",1);q.onupgradeneeded=()=>q.result.createObjectStore("kv");q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error)}));
 async function kv(mode,fn){const d=await db();return new Promise((ok,no)=>{const t=d.transaction("kv",mode),q=fn(t.objectStore("kv"));t.oncomplete=()=>ok(q&&q.result);t.onerror=t.onabort=()=>no(t.error)})}
@@ -1541,7 +1600,7 @@ async function restoreBin(samples){
   return[p,q];
 }
 async function restoreFolder(){
-  const a=await get("audio");if(a){A.url=URL.createObjectURL(a);A.file=a;makeLoop();A.el.src=A.url;$("audName").textContent=a.name;$("audPlay").disabled=false}
+  const a=await get("audio");if(a){A.url=URL.createObjectURL(a);A.file=a;studyFile(a);makeLoop();A.el.src=A.url;$("audName").textContent=a.name;$("audPlay").disabled=false}
   const h=await get("handle"),sp=await get("pool");
   if(sp&&sp.files&&sp.files.length){setPool(sp.files,sp.name);$("shuffle").disabled=false;$("folderMsg").textContent=pool.length+" saved photos from "+folderName+".";part=(sp.total||0)>pool.length;for(const f of sp.files)small.set(f.name,f);if(!part)folderSay(leftSay());fill()}
   if(!h||!h.queryPermission)return;dirH=h;
@@ -1655,7 +1714,7 @@ $("shMake").onclick=async()=>{if(!A.file){shSay("Add the song first, with Add au
       const n="photo-"+String(photos.length+1).padStart(3,"0")+"."+x;await W1(n,z);kb+=z.size/1024;photos.push(n);shSay("Packing photo "+photos.length+" of "+list.length+".")}
     const clips=[],cl=MF.pool.length?MF.pool.slice().sort(()=>Math.random()-.5):items.filter(i=>i.kind==="video"&&i.file).map(i=>i.file);let big=0;
     for(let f of cl){if(clips.length>5)break;if(f.getFile)f=await f.getFile();if(f.size>25e6){big++;continue}const n="clip-"+(clips.length+1)+"."+ext(f.name);await W1(n,f);clips.push(n)}
-    await W1("show.json",JSON.stringify({title,artist:$("shArtist").value.trim(),slug,song,photos,clips,P,u:getUI()},null,1));
+    await W1("show.json",JSON.stringify({title,artist:$("shArtist").value.trim(),slug,song,photos,clips,P,u:getUI(),hits:SG.r},null,1));
     shSay("Made the folder viewer "+slug+" in "+h.name+": the song, "+photos.length+" photos ("+Math.max(1,Math.round(kb/1024))+" MB: "+same+" untouched, "+(photos.length-same)+" resaved smaller"+(lost?", "+lost+" it couldn't read":"")+") and "+clips.length+(clips.length===1?" clip":" clips")+"."+(big?" Left out "+big+" clips over 25 MB.":"")+(A.file.size>2e7?" The song file is large, so an MP3 would load faster.":""))}
   catch(e){shSay("Couldn't finish the folder. Try again.")}$("shMake").disabled=false};
 function wShape(){const a=clamp(innerWidth/innerHeight,.45,2.4);if(Math.abs(a-WS.ar)<.02)return false;WS.ar=a;return true}
@@ -1663,7 +1722,7 @@ async function watchLoad(){ // a published show: its own files, dealt from the s
   const base="shows/"+WATCH+"/",q=await(await fetch(base+"show.json")).json(),file=n=>({name:n,getFile:async()=>{const b=await(await fetch(base+n)).blob();return new File([b],n,{type:b.type})}}),ok=n=>typeof n==="string"&&/^[\w. -]+$/.test(n);
   P=cleanP(q.P);setUI(q.u);if(q.photos&&q.photos.length){setPool(q.photos.filter(ok).map(file),"show");await deal()}
   const c=(q.clips||[]).filter(ok).map(file);if(c.length)await useClips(c,"show",null,true).catch(()=>{});
-  if(ok(q.song)){makeLoop();A.el.src=base+q.song}return q}
+  if(ok(q.song)){makeLoop();A.el.src=base+q.song;if(!(SG.r=okHits(q.hits)))fetch(base+q.song).then(r=>r.blob()).then(studyFile).catch(()=>{})}return q}
 async function watchStart(){
   let q={};const say2=t=>{$("wPlay").textContent=t};$("wStart").hidden=false;
   try{if(WATCH==="preview"){try{q=JSON.parse(localStorage.getItem(SHK)||"{}")}catch(e){}for(let i=0;i<40&&!A.el;i++)await new Promise(r=>setTimeout(r,250))}else q=await watchLoad()}catch(e){$("wTitle").textContent="This one isn't here";say2("Not found");return}
