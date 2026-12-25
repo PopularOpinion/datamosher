@@ -215,7 +215,8 @@ input[type=color]{width:100%;height:32px;padding:0;border:1.5px solid var(--line
   </select></div>
   <div class="sl"><div class="top"><span>Kick punch</span><span class="val" id="punchVal">0%</span></div><input type="range" id="punch" min="0" max="100" step="5" value="0" aria-label="Kick punch"></div>
   <div class="sl"><div class="top"><span>Kick sensitivity</span><span class="val" id="sensVal">38</span></div><input type="range" id="sens" min="1" max="100" value="38" aria-label="Kick sensitivity"></div>
-  <div class="row"><label class="chk" style="flex:1;width:auto;margin:0"><input type="checkbox" id="snare"> Snare accent: every snare flips to the last photo and back</label><span class="dot" id="snareDot" style="flex:none" title="Snare detected"></span></div>
+  <div class="row"><label class="chk" style="flex:1;width:auto;margin:0"><input type="checkbox" id="snare"> Snare changes the photo</label><span class="dot" id="snareDot" style="flex:none" title="Snare detected"></span></div>
+  <div class="row"><label for="snDo">Snare does</label><select id="snDo"><option value="flip">Flip to the last photo and back</option><option value="next">Next photo</option></select></div>
   <div class="sl"><div class="top"><span>Snare sensitivity</span><span class="val" id="snsensVal">50</span></div><input type="range" id="snsens" min="1" max="100" value="50" aria-label="Snare sensitivity"></div>
   <div class="sl"><div class="top"><span>Volume</span><span class="val" id="volVal">80%</span></div><input type="range" id="vol" min="0" max="100" value="80" aria-label="Volume"></div>
 
@@ -1255,7 +1256,7 @@ function nextColor(now){yT=now;const was=P.yOn;P.yOn=1;useY((P.yi+1+Math.floor(M
 // every snare flips to the photo before this one, and the next snare flips back. The layout and settings stay put
 let snareT=0;
 function snareHit(){const d=$("snareDot");d.classList.add("hit");clearTimeout(snareT);snareT=setTimeout(()=>d.classList.remove("hit"),90);
-  if(!$("snare").checked||!BK.ok)return;BK.flip=!BK.flip;shown().stamp=-1;picDirty=true;TR.pts=null;acc=Math.max(acc,1);keyframe()}
+  if(!$("snare").checked)return;if($("snDo").value==="next"||!BK.ok){acc=Math.max(acc,1);nextPhoto();return}BK.flip=!BK.flip;shown().stamp=-1;picDirty=true;TR.pts=null;acc=Math.max(acc,1);keyframe()}
 let kickT=0,autoLast=0,jolt=0;
 function beat(){jolt=1;acc=Math.max(acc,1); // draw it on the very next frame
   const d=$("kickDot");d.classList.add("hit");clearTimeout(kickT);kickT=setTimeout(()=>d.classList.remove("hit"),90);
@@ -1412,7 +1413,7 @@ $("rec").onclick=()=>{
 };
 
 /* ---------- remembering the last session, in this browser only ---------- */
-const LS="datamosher.v1",UI=["subDirs","layBeat","layN","snare","snsens","punch","vsens","amt","randType","randLay","randCol","colN","kickDo","everyN","sens","vol","autoBg","autoDo","autoN","bpm","vidSound","camMic","recAudio","recFps","expK"];
+const LS="datamosher.v1",UI=["subDirs","layBeat","layN","snare","snDo","snsens","punch","vsens","amt","randType","randLay","randCol","colN","kickDo","everyN","sens","vol","autoBg","autoDo","autoN","bpm","vidSound","camMic","recAudio","recFps","expK"];
 let dbP=null,forgetting=!!WATCH,saveT=0,saveWait=0,saving=false,sid=Date.now(),lastLS="";
 const db=()=>dbP||(dbP=new Promise((ok,no)=>{const q=indexedDB.open("datamosher",1);q.onupgradeneeded=()=>q.result.createObjectStore("kv");q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error)}));
 async function kv(mode,fn){const d=await db();return new Promise((ok,no)=>{const t=d.transaction("kv",mode),q=fn(t.objectStore("kv"));t.oncomplete=()=>ok(q&&q.result);t.onerror=t.onabort=()=>no(t.error)})}
