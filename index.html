@@ -20,6 +20,8 @@ body.watch #panel,body.watch #take{display:none!important}body.watch{background:
 #wStart{position:fixed;inset:0;z-index:20;background:#000;color:var(--ink);display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-end;gap:14px;padding:clamp(20px,5vw,64px)}#wStart[hidden]{display:none}
 #wStart h2{font-size:clamp(30px,8vw,104px);font-weight:800;line-height:.95;letter-spacing:-.04em;margin:0;padding:0;border:0;color:var(--ink);overflow-wrap:anywhere;max-width:14ch}#wStart p{margin:0;color:var(--mute);max-width:46ch}
 #wStart button{font-size:16px;padding:16px 34px;background:var(--red);border-color:var(--red);color:#101213;font-weight:800}#wStart button:disabled{background:none;color:var(--mute);border-color:var(--line)}#wStart button:not(:disabled):hover{background:var(--ink);border-color:var(--ink)}
+/* a small frame on somebody's page: everything shrinks so Play is always in view */
+@media (max-height:300px),(max-width:360px){#wStart{gap:8px;padding:12px}#wStart h2{font-size:clamp(18px,min(9vw,16vh),44px)}#wStart p{font-size:11px;line-height:1.3}#wStart button{font-size:14px;padding:8px 22px}#wArtist,#wMore{display:none}}
 /* the viewer's controls sit in their own strip under the picture; in full screen they float over it and fade */
 body.watch #stage{bottom:52px}:root:fullscreen body.watch #stage{bottom:0}
 #wBar{position:fixed;left:0;right:0;bottom:0;height:52px;box-sizing:border-box;z-index:10;display:flex;gap:10px;align-items:center;padding:0 10px;background:#101213;transition:opacity .25s}#wBar[hidden]{display:none}#wBar button{flex:none;border-color:transparent}#wBar button:hover{border-color:var(--ink)}
@@ -287,7 +289,7 @@ input[type=color]{width:100%;height:32px;padding:0;border:1.5px solid var(--line
       <button id="takePlay" class="primary">Play</button><button id="takeBig">Full size</button><button id="takeGrab" title="Key: G">Grab image</button><button id="takeSave">Save as</button><button id="takeX">Close</button>
       <span class="hint" id="takeWhere">Space plays and pauses.</span></div></div>
   <div id="fatal"></div></div>
-<div id="wStart" hidden><p id="wArtist"></p><h2 id="wTitle"></h2><button id="wPlay" disabled>Loading</button><p id="wNote">It makes a new version of itself every time it plays. Contains flashing images.</p></div>
+<div id="wStart" hidden><p id="wArtist"></p><h2 id="wTitle"></h2><button id="wPlay" disabled>Loading</button><p id="wNote"><span id="wMore">It makes a new version of itself every time it plays. </span>Contains flashing images.</p></div>
 <div id="wBar" hidden><button id="wAgain">Start over</button><input type="range" id="wSeek" min="0" max="1000" value="0" aria-label="Position in the song"><span id="wTime">0:00 / 0:00</span><button id="wFull">Full screen</button></div>
 <div id="saveBox"><img id="saveImg" alt="Exported image"><video id="saveVid" controls playsinline loop></video><div id="saveTxt"></div><button id="saveClose">Close</button></div>
 
@@ -1788,7 +1790,7 @@ async function watchStart(){
   const go=async()=>{if(!audioGraph()){say2("This browser can't play it");return}A.gain.gain.value=1;try{if(A.el.ended)A.el.currentTime=0;await A.el.play()}catch(e){say2("Tap to play");return}
     if(!WS.on&&!WS.mid)$("rand").click();WS.on=WS.mid=true;autoLast=performance.now();$("wStart").hidden=true;$("wBar").hidden=false};
   const stop=()=>{A.el.pause();WS.on=false};
-  $("wPlay").onclick=go;
+  $("wPlay").onclick=go;$("wStart").addEventListener("click",e=>{if(e.target!==$("wPlay")&&!$("wPlay").disabled)go()}); // anywhere on the title screen plays it
   // the timeline: drag or click anywhere in the song. The hits pick up from wherever it lands
   const mm=t=>Math.floor(t/60)+":"+String(Math.floor(t%60)).padStart(2,"0"),sk=$("wSeek");let hold=false;
   const line=()=>{const d=A.el.duration||0,t=A.el.currentTime;if(!hold)sk.value=d?t/d*1000:0;sk.style.setProperty("--p",sk.value/10+"%");$("wTime").textContent=mm(hold?sk.value/1000*d:t)+" / "+mm(d);sk.setAttribute("aria-valuetext",$("wTime").textContent);$("wBar").classList.toggle("stopped",!WS.on)};
