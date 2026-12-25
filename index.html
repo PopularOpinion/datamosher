@@ -20,7 +20,7 @@ body.watch #panel,body.watch #take{display:none!important}body.watch{background:
 #wStart{position:fixed;inset:0;z-index:20;background:#000;color:var(--ink);display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-end;gap:14px;padding:clamp(20px,5vw,64px)}#wStart[hidden]{display:none}
 #wStart h2{font-size:clamp(30px,8vw,104px);font-weight:800;line-height:.95;letter-spacing:-.04em;margin:0;padding:0;border:0;color:var(--ink);overflow-wrap:anywhere;max-width:14ch}#wStart p{margin:0;color:var(--mute);max-width:46ch}
 #wStart button{font-size:16px;padding:16px 34px;background:var(--red);border-color:var(--red);color:#101213;font-weight:800}#wStart button:disabled{background:none;color:var(--mute);border-color:var(--line)}#wStart button:not(:disabled):hover{background:var(--ink);border-color:var(--ink)}
-#wBar{position:fixed;right:14px;bottom:14px;z-index:10;display:flex;gap:8px;transition:opacity .25s}#wBar[hidden]{display:none}:root:fullscreen #stage.idle~#wBar:not(:hover):not(:focus-within){opacity:0;pointer-events:none}
+#wBar{position:fixed;left:50%;transform:translateX(-50%);bottom:14px;z-index:10;display:flex;gap:8px;transition:opacity .25s}#wBar[hidden]{display:none}:root:fullscreen #stage.idle~#wBar:not(:hover):not(:focus-within){opacity:0;pointer-events:none}
 #view.rec{box-shadow:0 0 0 4px var(--red)}
 h1{font-size:22px;font-weight:800;line-height:1;letter-spacing:-.03em;margin:0 -16px 14px;padding:16px;background:var(--red);color:#101213;display:flex;justify-content:space-between;align-items:center}
 h1 i{width:26px;height:14px;background:var(--yel);transform:rotate(-15deg)}
