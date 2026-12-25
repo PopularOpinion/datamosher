@@ -1237,7 +1237,7 @@ const BT={on:[],T:0,next:0,n:0,bar:[0,0,0,0],ok:false,last:-9,
 // a new layout every so many beats: the music's beats while there are drums to follow, the silent tempo's otherwise
 const LB={at:-9,t0:0};
 function layTick(now){if(!tv.paused)return;if(!($("layBeat").checked||WATCH)){if(BT.ok&&A.ready&&sounding())BT.run(A.ctx.currentTime,()=>{});return}const n=+$("layN").value;
-  if(BT.ok&&A.ready&&sounding())BT.run(A.ctx.currentTime,c=>{const rn=+$("autoN").value;if(WATCH&&$("autoBg").checked&&((c%rn)+rn)%rn===0){LB.at=now;acc=Math.max(acc,1);$("rand").click()}else if($("layBeat").checked&&((c%n)+n)%n===0&&now-LB.at>BT.T*n*550){LB.at=now;acc=Math.max(acc,1);$("layBtn").click()}});
+  if(BT.ok&&A.ready&&sounding())BT.run(A.ctx.currentTime,c=>{const rn=+$("autoN").value;if(WATCH&&$("autoBg").checked&&((c%rn)+rn)%rn===0){if($("autoDo").value==="photo"){acc=Math.max(acc,1);autoDoIt();if(!$("layBeat").checked||((c%n)+n)%n)return}else{LB.at=now;acc=Math.max(acc,1);$("rand").click();return}}if($("layBeat").checked&&((c%n)+n)%n===0&&now-LB.at>BT.T*n*550){LB.at=now;acc=Math.max(acc,1);$("layBtn").click()}});
   else if($("autoBg").checked&&!(A.ready&&playingSound())){const iv=60000/$("bpm").value*n;if(now-LB.at>=iv){LB.at=now-LB.at>iv*2?now:LB.at+iv;$("layBtn").click()}}
   const m=BT.ok&&A.ready&&sounding()?"Following the drums at "+Math.round(60/BT.T)+" BPM.":A.ready&&playingSound()?"Listening for the beat.":$("autoBg").checked?"No drums playing, so it counts by the silent tempo.":"Waiting for drums.";if($("layMsg").textContent!==m)$("layMsg").textContent=m}
 // the changing color moves on by the bar: counted from a drum machine's own clock if one is running, else from the drums it hears, else from the tempo setting
@@ -1266,7 +1266,8 @@ const autoSay=()=>{const t=60/$("bpm").value*$("autoN").value;$("autoMsg").textC
 for(const i of ["autoBg","autoN","bpm"])$(i).addEventListener("input",()=>{autoLast=performance.now();autoSay()});
 function nextPhoto(){if(pool.length){rollPhoto();return}const o=items.filter(i=>i.kind==="photo"&&i!==pic);if(o.length)setPic(o[Math.floor(Math.random()*o.length)])}
 function autoTick(now){if((WATCH&&BT.ok&&playingSound())||!$("autoBg").checked||!tv.paused){autoLast=now;return}const iv=60000/$("bpm").value*$("autoN").value;if(!autoLast)autoLast=now;
-  if(now-autoLast>=iv){autoLast=now-autoLast>iv*2?now:autoLast+iv;acc=Math.max(acc,1);if($("autoDo").value==="photo"){rollCard();rollZoom();nextPhoto()}else $("rand").click()}}
+  if(now-autoLast>=iv){autoLast=now-autoLast>iv*2?now:autoLast+iv;acc=Math.max(acc,1);autoDoIt()}}
+function autoDoIt(){if($("autoDo").value==="photo"){rollCard();rollZoom();nextPhoto()}else $("rand").click()}
 function kickTick(){
   const it=soundItem(),from=[];if(A.el&&!A.el.paused)from.push("the audio loop");if(vidAudible())from.push(it.name);if(micLive())from.push("your mic");
   const m=(!A.ready||!from.length?"Not listening yet. Play a loop, a video with sound, or turn on the camera mic.":"Listening to "+from.join(" and ")+". "+A.count2+(A.count2===1?" kick heard.":" kicks heard."))+($("kickDo").value?"":"");
