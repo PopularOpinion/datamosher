@@ -517,7 +517,7 @@ $("rand").onclick=()=>{
     if($("randCol").checked&&$("colN").value==="rand"&&P.yOn)P.yi=(P.yi+1+Math.floor(Math.random()*(YK.length-1)))%YK.length}
   // your own limits have the last word
   for(const g in G)if(g!=="gCol"||lay)for(const d of G[g]){const l=P.lim[d[0]];if(l&&d[6]){let v=P[d[0]];if(v<l[0]||v>l[1])v=v===0||!lay&&g==="gCol"?clamp(v,l[0],l[1]):l[0]+Math.random()*(l[1]-l[0]);P[d[0]]=+clamp(Math.round(v/d[4])*d[4],d[2],d[3]).toFixed(2)}}
-  newMouth();rollZoom();syncUI();sizeGrid();layout2();rollPhoto();if(!still&&mot.mf)rollClip();keyframe();
+  newMouth();rollZoom();syncUI();sizeGrid();layout2();if(WATCH)nextPhoto();else rollPhoto();if(!still&&mot.mf)rollClip();keyframe();
 };
 
 /* ---------- collage layout ---------- */
