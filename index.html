@@ -289,7 +289,7 @@ input[type=color]{width:100%;height:32px;padding:0;border:1.5px solid var(--line
       <button id="takePlay" class="primary">Play</button><button id="takeBig">Full size</button><button id="takeGrab" title="Key: G">Grab image</button><button id="takeSave">Save as</button><button id="takeX">Close</button>
       <span class="hint" id="takeWhere">Space plays and pauses.</span></div></div>
   <div id="fatal"></div></div>
-<div id="wStart" hidden><div id="wBox"><p id="wArtist"></p><h2 id="wTitle"></h2><button id="wPlay" disabled>Loading</button><p id="wNote">Free to watch. <span id="wMore">It makes a new version of itself every time it plays. Drag across the picture to smear it. </span>Contains flashing images.</p></div></div>
+<div id="wStart" hidden><div id="wBox"><p id="wArtist"></p><h2 id="wTitle"></h2><button id="wPlay" disabled>Loading</button><p id="wNote">A never-ending collage system. <span id="wMore">It builds a new version every time it plays. Drag across the picture to smear it.</span></p></div></div>
 <div id="wBar" hidden><button id="wAgain">Start over</button><input type="range" id="wSeek" min="0" max="1000" value="0" aria-label="Position in the song"><span id="wTime">0:00 / 0:00</span><button id="wFull">Full screen</button></div>
 <div id="saveBox"><img id="saveImg" alt="Exported image"><video id="saveVid" controls playsinline loop></video><div id="saveTxt"></div><button id="saveClose">Close</button></div>
 
@@ -1775,7 +1775,7 @@ $("shMake").onclick=async()=>{if(!A.file){shSay("Add the song first, with Add au
     shSay("Saved "+an.download+" to your downloads: the song, "+photos.length+" photos ("+Math.max(1,Math.round(kb/1024))+" MB: "+same+" untouched, "+(photos.length-same)+" resaved smaller"+(lost?", "+lost+" it couldn't read":"")+") and "+clips.length+(clips.length===1?" clip":" clips")+"."+(big?" Left out "+big+" clips over 25 MB.":"")+(A.file.size>2e7?" The song file is large, so an MP3 would load faster.":""))}
   catch(e){shSay("Couldn't finish packing ("+(e&&e.message||e)+"). Try again.")}$("shMake").disabled=false};
 function wShape(){const a=clamp($("stage").clientWidth/Math.max(1,$("stage").clientHeight),.45,2.4);if(Math.abs(a-WS.ar)<.02)return false;WS.ar=a;return true}
-const wFace=q=>{$("wTitle").textContent=q.title||"Untitled";$("wArtist").textContent=q.artist?"A song by "+q.artist:"A song"};
+const wFace=q=>{$("wTitle").textContent="\u201c"+(q.title||"Untitled")+"\u201d";$("wArtist").textContent=q.artist?"A music jam by "+q.artist:"A music jam"};
 async function watchLoad(){ // a published show: its own files, dealt from the server a few at a time
   const base="shows/"+WATCH+"/",q=await(await fetch(base+"show.json")).json(),file=n=>({name:n,getFile:async()=>{const b=await(await fetch(base+n)).blob();return new File([b],n,{type:b.type})}}),ok=n=>typeof n==="string"&&/^[\w. -]+$/.test(n);
   wFace(q);if(ok(q.cover))$("wStart").style.backgroundImage="url(\""+base+encodeURIComponent(q.cover)+"\")";
