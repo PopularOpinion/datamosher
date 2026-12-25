@@ -129,6 +129,7 @@ input[type=color]{width:100%;height:32px;padding:0;border:1.5px solid var(--line
   <div class="sl"><div class="top"><span>Random amount</span><span class="val" id="amtVal">60%</span></div><input type="range" id="amt" min="5" max="100" step="5" value="60" aria-label="Random amount"></div>
   <label class="chk"><input type="checkbox" id="randType" checked> Change the mosh type</label>
   <label class="chk"><input type="checkbox" id="randLay" checked> Include collage layout</label>
+  <label class="chk"><input type="checkbox" id="randCol" checked><span>Switch the changing color</span></label>
   <div class="row"><button class="primary" id="rand">Randomize</button><button id="undo" disabled>Undo</button><button id="redo" disabled>Redo</button></div>
   <label class="chk"><input type="checkbox" id="autoBg" checked> Change by itself, on a silent tempo</label>
   <div class="row"><label for="autoDo">Changes</label><select id="autoDo"><option value="all">Everything (Randomize)</option><option value="photo">Just the photo</option></select></div>
@@ -189,7 +190,6 @@ input[type=color]{width:100%;height:32px;padding:0;border:1.5px solid var(--line
   <div class="cols"><label>Red<input type="color" id="cRed"></label><label>Black<input type="color" id="cBlk"></label><label>White<input type="color" id="cWht"></label><label>Card<input type="color" id="cCard"></label></div>
   <h3>Changing color</h3>
   <div class="cols" id="yRow"><div><input type="color" id="y0" aria-label="Changing color 1"><button type="button" data-y="0" aria-label="Use changing color 1">Use</button></div><div><input type="color" id="y1" aria-label="Changing color 2"><button type="button" data-y="1" aria-label="Use changing color 2">Use</button></div><div><input type="color" id="y2" aria-label="Changing color 3"><button type="button" data-y="2" aria-label="Use changing color 3">Use</button></div><div><input type="color" id="y3" aria-label="Changing color 4"><button type="button" data-y="3" aria-label="Use changing color 4">Use</button></div><div><input type="color" id="y4" aria-label="Changing color 5"><button type="button" data-y="4" aria-label="Use changing color 5">Use</button></div><div><input type="color" id="y5" aria-label="Changing color 6"><button type="button" data-y="5" aria-label="Use changing color 6">Use</button></div><div><input type="color" id="y6" aria-label="Changing color 7"><button type="button" data-y="6" aria-label="Use changing color 7">Use</button></div><div><input type="color" id="y7" aria-label="Changing color 8"><button type="button" data-y="7" aria-label="Use changing color 8">Use</button></div></div>
-  <label class="chk"><input type="checkbox" id="randCol" checked><span>Randomize can switch colors</span></label>
   <div id="gInk"></div>
   <p class="hint">Click a color to edit it. Use puts it in the picture now.</p>
 
@@ -528,7 +528,8 @@ function layout2(){
     // planes lean on a picture edge like stage flats, never more than 5° off upright or level
     const w=wide?.55+r()*.75:.1+r()*.3,h=wide?.07+r()*.24:.5+r()*.7;
     const x=wide?(side<.5?.1:.9):along,y=wide?along:(side<.5?.12:.88);
-    if(i%2===0||P.yOn)panels.push({r:[x,y,w,h],a:[a,i%2===0?3:4,0,0]})}
+    const y2=P.flats===1?P.yOn:i%2; // a lone plane takes the changing color while there is one, or it would never be seen
+    if(!y2||P.yOn)panels.push({r:[x,y,w,h],a:[a,y2?4:3,0,0]})}
   for(let i=0;i<P.clean;i++){const r=rng(P.seed*53+i*613+9),a=ang(r),s=.2+r()*.26,k=.5+r()*1.3;
     panels.push({r:[.12+r()*.76,.14+r()*.72,s*k,s/Math.sqrt(k)],a:[a,i%2===0?1:2,(r()-.5)*.24,(r()-.5)*.24]});}
   voidPts=[];const m=Math.min(W,H),r=rng(P.seed*7+3);voidR=P.void?P.vsize/100*m*.5:0;
