@@ -234,6 +234,7 @@ input[type=color]{width:100%;height:32px;padding:0;border:1.5px solid var(--line
   <div class="row"><label class="chk" style="flex:1;width:auto;margin:0"><input type="checkbox" id="snare"> Snare changes the photo</label><span class="dot" id="snareDot" style="flex:none" title="Snare detected"></span></div>
   <div class="row"><label for="snDo">Snare does</label><select id="snDo"><option value="flip">Flip to the last photo and back</option><option value="next">Next photo</option></select></div>
   <div class="row"><label for="snN">On</label><select id="snN"><option value="1">Every snare</option><option value="2">Every 2nd snare</option><option value="4">Every 4th snare</option></select></div>
+  <label class="chk"><input type="checkbox" id="snFill" checked> In a bar with no snare, new photo on beat 1</label>
   <div class="sl"><div class="top"><span>Snare sensitivity</span><span class="val" id="snsensVal">50</span></div><input type="range" id="snsens" min="1" max="100" value="50" aria-label="Snare sensitivity"></div>
   <div class="sl"><div class="top"><span>Volume</span><span class="val" id="volVal">80%</span></div><input type="range" id="vol" min="0" max="100" value="80" aria-label="Volume"></div>
 
@@ -1304,7 +1305,22 @@ function studySong(x,sr){
   const span=hi-lw,peak=pick(Z,t=>lw+span*(near[t]>0?.22:near[t]<0?1.05:.95),Math.round(.13*fps)).filter(t=>Z[t]>0);
   const kb=[],kb1=[];beats.forEach((t,i)=>{let m=0;for(let u=Math.max(0,t-3);u<=Math.min(F-1,t+4);u++)m=Math.max(m,Lk[u]);kb1.push(m);if(!odd(i))kb.push(m)});const kt=med(kb),deep=new Uint8Array(F);for(const t of peak)for(let u=t-5;u<=t+5;u++)if(u>=0&&u<F)deep[u]=1; // a snare's own thump isn't a kick
   const kick=pick(Lk,t=>kt*(deep[t]?.9:near[t]?.55:.68),Math.round(.13*fps)),four=[0,0,0,0];beats.forEach((_,i)=>{four[i&3]+=(odd(i)?-9:0)+kb1[i]});let one=0;for(let i=1;i<4;i++)if(four[i]>four[one])one=i;
-  return{one,bpm:Math.round(60*fps/med(beats.slice(1).map((t,i)=>t-beats[i]))*10)/10,beats:beats.map(at),snares:peak.map(at),kicks:kick.map(at),sure:+(span/(Math.abs(hi)+Math.abs(lw)+1e-6)).toFixed(2)}
+  // only hits that sound like this song's own main snare count: about as bright as it, and with a real jump. Kicks with a click, hats and quiet taps drop out
+  const Hh=new Float32Array(F);for(let t=0;t<F;t++){let q=0;for(let b=0;b<B;b++)if(hz[b]>2500&&hz[b]<8000)q+=E[t*B+b]**2;Hh[t]=q}
+  const lev=(a,z)=>{let q=0,n=0;for(let u=Math.max(0,a);u<=Math.min(F-1,z);u++){q+=Hh[u];n++}return 10*Math.log10(q/(n||1)+1e-9)},loud=t=>lev(t-1,t+7),rise=t=>loud(t)-lev(t-9,t-3);
+  const on=peak.filter(t=>near[t]>0).map(loud).sort((a,b)=>a-b),main=on.length>7?on[Math.floor(on.length*.7)]:-1e9;
+  const top=t=>{let k=t;for(let u=Math.max(0,t-5);u<=Math.min(F-1,t+5);u++)if(Z[u]>Z[k])k=u;return k};
+  const sn=peak.slice();beats.forEach((t,i)=>{if(odd(i)){const k=top(t);if(!sn.some(q=>Math.abs(q-k)<.13*fps))sn.push(k)}});
+  const jump=med(peak.filter(t=>near[t]>0&&loud(t)>=main).map(rise)),real=on.length>7&&jump>8?sn.filter(t=>loud(t)>main-7&&rise(t)>4).sort((a,b)=>a-b):peak;
+  // a song made to a click gets a perfectly even count, so a quiet stretch can't make it lose its place
+  let bt=beats.map(at),bk=beats.map((_,i)=>odd(i)?1:0),bpm=Math.round(60*fps/med(beats.slice(1).map((t,i)=>t-beats[i]))*10)/10;
+  {const fit=(p,h)=>{let cx=0,cy=0;for(const t of bt){const a=2*Math.PI*t/p;cx+=Math.cos(a);cy+=Math.sin(a)}return[Math.hypot(cx,cy)/bt.length,((Math.atan2(cy,cx)/(2*Math.PI)*p)%p+p)%p]};let bs=[0,0,0];const p0=60/bpm;
+    for(let k=-1500;k<=1500;k++){const p=p0*(1+k*1e-5),[v,ph]=fit(p);if(v>bs[0])bs=[v,p,ph]}
+    const[v,p,ph]=bs,ok=bt.filter(t=>{const e=(t-ph)/p;return Math.abs(e-Math.round(e))*p<.045}).length/bt.length;
+    if(v>.8&&ok>.8){const n=[],s4=[0,0,0,0],k4=[0,0,0,0],end=x.length/sr;for(let t=ph;t<end;t+=p)n.push(+t.toFixed(3));const ix=t=>Math.round((t-ph)/p),hit=(l,o)=>{for(const f of l){const t=at(f),i=ix(t);if(Math.abs(t-ph-i*p)<.06)o[(i%4+4)%4]++}};
+      hit(real,s4);hit(kick,k4);const odds=s4[1]+s4[3]>=s4[0]+s4[2]?0:1,o4=[0,0,0,0];beats.forEach((t,i)=>{o4[(ix(bt[i])%4+4)%4]+=kb1[i]/(beats.length/4)});
+      one=o4[odds]+k4[odds]*.01>=o4[odds+2]+k4[odds+2]*.01?odds:odds+2;bt=n;bk=n.map((_,i)=>(i-one)&1);bpm=Math.round(600/p)/10}}
+  return{one,bpm,beats:bt,back:bk,snares:real.map(at),kicks:kick.map(at),sure:+(span/(Math.abs(hi)+Math.abs(lw)+1e-6)).toFixed(2)}
 }
 const SG={r:null,job:0,i:null,t:0},songOn=()=>!!(SG.r&&A.el&&!A.el.paused&&!vidAudible()&&!micLive());
 const songSay=t=>{const e=$("songMsg");if(e.textContent!==t)e.textContent=t};
@@ -1339,7 +1355,11 @@ const BT={on:[],T:0,next:0,n:0,bar:[0,0,0,0],ok:false,last:-9,
 // a new layout every so many beats: the music's beats while there are drums to follow, the silent tempo's otherwise
 const LB={at:-9,t0:0};
 function rulerBeat(){if($("rulBeat").checked&&P.rulers){acc=Math.max(acc,1);flashRuler()}}
-function onBeat(c,now){rulerBeat();const n=+$("layN").value,T=songOn()?60/SG.r.bpm:BT.T;const rn=+$("autoN").value;if((WATCH||songOn())&&$("autoBg").checked&&((c%rn)+rn)%rn===0){if($("autoDo").value==="photo"){acc=Math.max(acc,1);autoDoIt();if(!$("layBeat").checked||((c%n)+n)%n)return}else{LB.at=now;acc=Math.max(acc,1);$("rand").click();return}}if($("layBeat").checked&&((c%n)+n)%n===0&&now-LB.at>T*n*550){LB.at=now;acc=Math.max(acc,1);$("layBtn").click()}}
+// a bar without a snare still gets a new photo, on its first beat. With a studied song it looks ahead; live, it goes by the bar just gone
+function barFill(c,now){if(c%4||!$("snFill").checked||!$("snare").checked||$("snDo").value!=="next")return;
+  if(songOn()){const t=SG.r.beats[c+SG.r.one],bar=240/SG.r.bpm;if(t===undefined||SG.r.snares.some(q=>q>=t-.1&&q<t+bar-.1))return}else if(now-snAt<BT.T*4000-100)return;
+  acc=Math.max(acc,1);nextPhoto()}
+function onBeat(c,now){rulerBeat();barFill(c,now);const n=+$("layN").value,T=songOn()?60/SG.r.bpm:BT.T;const rn=+$("autoN").value;if((WATCH||songOn())&&$("autoBg").checked&&((c%rn)+rn)%rn===0){if($("autoDo").value==="photo"){acc=Math.max(acc,1);autoDoIt();if(!$("layBeat").checked||((c%n)+n)%n)return}else{LB.at=now;acc=Math.max(acc,1);$("rand").click();return}}if($("layBeat").checked&&((c%n)+n)%n===0&&now-LB.at>T*n*550){LB.at=now;acc=Math.max(acc,1);$("layBtn").click()}}
 function layTick(now){if(!tv.paused)return;if(songOn()){const m="Counting the beats of this song, "+Math.round(SG.r.bpm)+" BPM.";if($("layMsg").textContent!==m)$("layMsg").textContent=m;return}if(!($("layBeat").checked||WATCH)){if(BT.ok&&A.ready&&sounding())BT.run(A.ctx.currentTime,rulerBeat);return}const n=+$("layN").value;
   if(BT.ok&&A.ready&&sounding())BT.run(A.ctx.currentTime,c=>onBeat(c,now));
   else if($("autoBg").checked&&!(A.ready&&playingSound())){const iv=60000/$("bpm").value*n;if(now-LB.at>=iv){LB.at=now-LB.at>iv*2?now:LB.at+iv;$("layBtn").click()}}
@@ -1363,8 +1383,8 @@ function colorTick(now){
   if($("colMsg").textContent!==m)$("colMsg").textContent=m}
 function nextColor(now){yT=now;const was=P.yOn;P.yOn=1;useY((P.yi+1+Math.floor(Math.random()*(YK.length-1)))%YK.length);acc=Math.max(acc,1);if(!was){layout2();keyframe()}}
 // every snare flips to the photo before this one, and the next snare flips back. The layout and settings stay put
-let snareT=0;
-function snareHit(){const d=$("snareDot");d.classList.add("hit");clearTimeout(snareT);snareT=setTimeout(()=>d.classList.remove("hit"),90);
+let snareT=0,snAt=-1e9;
+function snareHit(){snAt=performance.now();const d=$("snareDot");d.classList.add("hit");clearTimeout(snareT);snareT=setTimeout(()=>d.classList.remove("hit"),90);
   if(!$("snare").checked||(A.sn=(A.sn||0)+1)%+$("snN").value)return;if($("snDo").value==="next"||!BK.ok){acc=Math.max(acc,1);nextPhoto();return}BK.flip=!BK.flip;shown().stamp=-1;picDirty=true;TR.pts=null;acc=Math.max(acc,1);keyframe()}
 let kickT=0,autoLast=0,jolt=0;
 function beat(){jolt=1;acc=Math.max(acc,1); // draw it on the very next frame
@@ -1523,7 +1543,7 @@ $("rec").onclick=()=>{
 };
 
 /* ---------- remembering the last session, in this browser only ---------- */
-const LS="datamosher.v1",UI=["subDirs","layBeat","layN","rulBeat","snare","snDo","snN","snsens","punch","vsens","amt","randType","typN","typS","randLay","randCol","colN","kickDo","everyN","sens","vol","autoBg","autoDo","autoN","bpm","vidSound","camMic","recAudio","recFps","expK"];
+const LS="datamosher.v1",UI=["subDirs","layBeat","layN","rulBeat","snare","snDo","snN","snFill","snsens","punch","vsens","amt","randType","typN","typS","randLay","randCol","colN","kickDo","everyN","sens","vol","autoBg","autoDo","autoN","bpm","vidSound","camMic","recAudio","recFps","expK"];
 let dbP=null,forgetting=!!WATCH,saveT=0,saveWait=0,saving=false,sid=Date.now(),lastLS="";
 const db=()=>dbP||(dbP=new Promise((ok,no)=>{const q=indexedDB.open("datamosher",1);q.onupgradeneeded=()=>q.result.createObjectStore("kv");q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error)}));
 async function kv(mode,fn){const d=await db();return new Promise((ok,no)=>{const t=d.transaction("kv",mode),q=fn(t.objectStore("kv"));t.oncomplete=()=>ok(q&&q.result);t.onerror=t.onabort=()=>no(t.error)})}
