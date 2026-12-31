@@ -273,7 +273,7 @@ input[type=color]{width:100%;height:32px;padding:0;border:1.5px solid var(--line
   <p class="hint" id="mdMsg" role="status">Play the page from pads, keys and knobs. Works in Chrome.</p><ul id="mdList"></ul>
   <h3>Pad setups</h3><div class="row"><input type="text" id="mdSetName" maxlength="60" placeholder="Name this pad setup" aria-label="Name for this pad setup"><button id="mdSetSave" style="flex:none">Save</button></div>
   <div class="row"><select id="mdSetList" aria-label="Saved pad setups"><option value="">No saved setups yet</option></select><button id="mdSetLoad" style="flex:none" disabled>Load</button></div>
-  <p class="hint" id="mdSetMsg" role="status">Keeps what every pad and knob does, in your settings folder.</p></div>
+  <p class="hint" id="mdSetMsg" role="status">Keeps what every pad and knob does, in this browser. If a settings folder is connected, a copy goes there too.</p></div>
 
   <h2>13 / My defaults</h2>
   <div class="row"><button class="primary" id="saveDef">Save current settings as my defaults</button></div>
@@ -1693,7 +1693,7 @@ const mdEl=t=>t.startsWith("photo:")?$("picT").querySelectorAll("button")[+t.sli
 function mdLabel(t){if(t.startsWith("photo:"))return"Photo "+(+t.slice(6)+1)+" in the row";const e=$(t);if(!e)return t;if(e.tagName==="BUTTON")return e.dataset.y!==undefined?e.getAttribute("aria-label"):e.textContent.trim();
   const l=e.closest("label");return(e.getAttribute("aria-label")||(l&&l.textContent)||(document.querySelector('label[for="'+t+'"]')||{}).textContent||t).trim()}
 const NOPAD=new Set(["fullBtn","folderBtn","lookDir","mfBtn","mfRe","stillDir","camBtn","shPrev","shMake","reBtn","clearPh","forget"]);
-function mdList(){const l=$("mdList");l.textContent="";for(const k of Object.keys(MD.map).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}))){const li=document.createElement("li"),a=document.createElement("span"),b=document.createElement("span"),x=document.createElement("button");a.textContent=mdName(k);b.textContent=mdLabel(MD.map[k]);x.textContent="Remove";x.setAttribute("aria-label","Remove "+a.textContent+", "+b.textContent);x.onclick=()=>{delete MD.map[k];delete MD.fit[k];if(MD.fitting&&MD.fitting.k===k)MD.fitting=null;mdSave();mdList()};li.append(a,b);
+function mdList(){const l=$("mdList");l.textContent="";for(const k of Object.keys(MD.map).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}))){const li=document.createElement("li"),a=document.createElement("span"),b=document.createElement("span"),x=document.createElement("button");a.textContent=mdName(k);b.textContent=mdLabel(MD.map[k]);x.textContent="Remove";x.setAttribute("aria-label","Remove "+a.textContent+", "+b.textContent);x.onclick=()=>{mdKeep();delete MD.map[k];delete MD.fit[k];if(MD.fitting&&MD.fitting.k===k)MD.fitting=null;mdSave();mdList()};li.append(a,b);
   if(/^[cp]/.test(k)&&(mdEl(MD.map[k])||{}).type==="range"){const f=document.createElement("button"),on=MD.fitting&&MD.fitting.k===k;f.textContent=on?"Done":"Fit";f.setAttribute("aria-label",(on?"Finish fitting ":"Fit ")+a.textContent+" to the whole fader");if(on)f.className="primary";
     f.onclick=()=>{if(MD.fitting&&MD.fitting.k===k){mdSay(mdFitEnd());return}mdFitEnd();MD.fitting={k,lo:1,hi:0};mdSay("Turn "+mdName(k).toLowerCase()+" all the way left, then all the way right, then press Done.");mdList()};li.appendChild(f)}
   li.appendChild(x);l.appendChild(li)}}
@@ -1708,11 +1708,12 @@ const mdPorts=()=>MD.acc?[...MD.acc.inputs.values()].filter(i=>i.state!=="discon
 function mdBind(){const p=mdPorts();for(const i of p)i.onmidimessage=mdIn;$("mdMap").disabled=!p.length;$("mdOn").textContent=p.length?"Connected":"Look again";
   if(!MD.on)mdSay(p.length?"Connected to "+[...new Set(p.map(i=>i.name||"a controller"))].join(" and ")+"."+(Object.keys(MD.map).length?"":" Hit a pad and the box should flash. Then press Map a control."):"No controller found. Check the cable, then press Look again.")}
 async function mdConnect(){if(!navigator.requestMIDIAccess){mdSay("This browser can't read MIDI. Use Chrome.");return}if(!MD.acc){try{MD.acc=await navigator.requestMIDIAccess()}catch(e){mdSay("The browser didn't allow MIDI. Click the icon left of the address, allow MIDI, then try again.");return}MD.acc.onstatechange=mdBind}mdBind()}
-let mdT=0;function mdIn(e){const d=e.data;if(d&&(d[0]>=0xf8||(d[0]&0xf0)===0x90&&d[2]>0))midiClock(e,performance.now());if(!d||d[0]>=0xf0||d[0]<0x80)return;const st=d[0]&0xf0,ch=d[0]&15;let k,v;
+let mdT=0;function mdIn(e){const d=e.data;if(d&&d[0]>=0xf8){MD.clk=performance.now();MD.clkBy=(e.currentTarget||e.target||{}).name||"it"}if(d&&(d[0]>=0xf8||(d[0]&0xf0)===0x90&&d[2]>0))midiClock(e,performance.now());if(!d||d[0]>=0xf0||d[0]<0x80)return;const st=d[0]&0xf0,ch=d[0]&15;let k,v;
   if(st===0x90&&d[2]>0){k="n"+ch+"-"+d[1];v=d[2]/127}else if(st===0xb0){k="c"+ch+"-"+d[1];v=d[2]/127}else if(st===0xc0){k="z"+ch+"-"+d[1];v=1}else if(st===0xe0){k="p"+ch+"-0";v=(d[1]+d[2]*128)/16383}else return;
+  const quiet=performance.now()-(MD.noteAt||-1e9)>2500;if(k[0]==="n")MD.noteAt=performance.now();MD.got=performance.now();
   $("mdDot").classList.add("hit");clearTimeout(mdT);mdT=setTimeout(()=>$("mdDot").classList.remove("hit"),110);
-  // with a drum pattern running, the pads already in use keep playing and the next new one is linked
-  if(MD.arm&&k[0]==="n"&&!MD.any&&(MD.map[k]||MD.skip.has(k))){if(MD.map[k])mdPlay(k,MD.map[k],v);mdSay(mdLabel(MD.arm)+": waiting for a new pad or drum. To use one that's taken, click "+mdLabel(MD.arm)+" again.");return}
+  // with a drum pattern running, the pads already in use keep playing and the next new one is linked. A pad hit after a couple of seconds of silence was hit by hand, so it always takes
+  if(MD.arm&&k[0]==="n"&&!MD.any&&!quiet&&(MD.map[k]||MD.skip.has(k))){if(MD.map[k])mdPlay(k,MD.map[k],v);mdSay(mdLabel(MD.arm)+": waiting for a new pad or drum. To use one that's taken, click "+mdLabel(MD.arm)+" again.");return}
   if(MD.arm){if(k[0]==="c"&&d[2]===0&&!MD.was[k]){return}const t=MD.arm,had=MD.map[k];MD.map[k]=t;MD.was[k]=v;const kn=/^[cp]/.test(k)&&(mdEl(t)||{}).type==="range";delete MD.fit[k];mdSave();mdArm(null);MD.just=k[0]==="n"?{t,k}:null;if(kn)MD.fitting={k,lo:v,hi:v};mdList();mdSay(mdName(k)+" now plays "+mdLabel(t)+(had&&had!==t?", instead of "+mdLabel(had):"")+(kn?". Turn it all the way left, then all the way right. Then click":k[0]==="n"?". Wrong one? Click "+mdLabel(t)+" again and it takes the next. Or click":". Click")+" another control, or press Done mapping.");return}
   // some boxes send their knobs on the channel of whichever track is selected, so an unmapped knob falls back to the same knob on another channel
   if(!MD.map[k]&&/^[cp]/.test(k)){const n=k[0]+"\\d+"+k.slice(k.indexOf("-")),same=Object.keys(MD.map).filter(q=>new RegExp("^"+n+"$").test(q));if(same.length)k=same.includes(MD.last)?MD.last:same[0]}else if(/^[cp]/.test(k))MD.last=k;
@@ -1728,7 +1729,10 @@ function mdPlay(k,t,v){const e=mdEl(t),was=MD.was[k]||0;MD.was[k]=v;if(!e)return
 // a knob covers the whole fader, or only your own limits when you have set some
 let mdC=0,mdQ=false;function mdDue(t,v){MD.due.set(t,v);if(!mdQ){mdQ=true;requestAnimationFrame(mdFlush)}}
 function mdFlush(){const due=[...MD.due];MD.due.clear();mdQ=false;for(const [t,v] of due){const e=$(t);if(!e)continue;const l=t.startsWith("p_")&&P.lim[t.slice(2)],a=l?l[0]:+e.min,b=l?l[1]:+e.max;e.value=a+(b-a)*v;e.dispatchEvent(new Event("input",{bubbles:true}));clearTimeout(mdC);mdC=setTimeout(()=>e.dispatchEvent(new Event("change",{bubbles:true})),350)}}
-$("mdOn").onclick=mdConnect;$("mdMap").onclick=()=>{const was=MD.on,t=mdMode(!MD.on);if(was){mdBind();if(t)mdSay(t)}};
+// says so when a control is waiting and nothing usable arrives
+setInterval(()=>{if(!MD.arm)return;const now=performance.now();if(now-(MD.armT||0)<3500||(MD.got||-1)>(MD.armT||0))return;const c=now-(MD.clk||-1e9)<1500,p=[...new Set(mdPorts().map(i=>i.name||"a controller"))].join(" and ");
+  mdSay(mdLabel(MD.arm)+(c?": hearing the clock from "+MD.clkBy+", but no pads or knobs. On a Model:Samples, hold Func, press the track and turn on MOUT.":": nothing is coming in from "+(p||"any controller")+". Check its MIDI out settings and the cable."))},700);
+$("mdOn").onclick=async()=>{if(MD.acc&&navigator.requestMIDIAccess)try{const a=await navigator.requestMIDIAccess();MD.acc.onstatechange=null;MD.acc=a;a.onstatechange=mdBind}catch(e){}mdConnect()};$("mdMap").onclick=()=>{const was=MD.on,t=mdMode(!MD.on);if(was){mdBind();if(t)mdSay(t)}};
 function mdTarget(n){if(!n.closest||$("mdBox").contains(n))return null;const ph=n.closest("#picT button");if(ph)return"photo:"+[...$("picT").querySelectorAll("button")].indexOf(ph);let e=n.closest("button,input,select");if(!e){const l=n.closest("label"),w=n.closest(".sl");e=l?l.control||l.querySelector("input,select"):w&&w.querySelector("input[type=range]")}
   if(!e||e.classList.contains("lim"))return null;if(!e.id&&e.dataset.y!==undefined)e.id="yUse"+e.dataset.y;return e.id||null}
 for(const n of ["pointerdown","mousedown","click"])$("panel").addEventListener(n,e=>{if(!MD.on||!e.isTrusted||$("mdBox").contains(e.target))return;e.preventDefault();e.stopPropagation();if(n!=="click")return;const t=mdTarget(e.target),el=t&&mdEl(t);if(!el)return;
@@ -1744,14 +1748,24 @@ mdList();if(!navigator.requestMIDIAccess)$("mdOn").disabled=true;
 if(!WATCH&&navigator.permissions&&navigator.requestMIDIAccess)navigator.permissions.query({name:"midi"}).then(q=>{if(q.state==="granted"&&Object.keys(MD.map).length)mdConnect()}).catch(()=>{});
 
 const mdSetSay=t=>{$("mdSetMsg").textContent=t};let mdSure="";
-function mdSets(n){const l=$("mdSetList"),was=l.value;l.textContent="";for(const x of n.length?n:[""]){const o=document.createElement("option");o.value=x;o.textContent=x||"No saved setups yet";l.appendChild(o)}if(n.includes(was))l.value=was;$("mdSetLoad").disabled=!n.length}
+// setups live in this browser, so saving never waits on a folder. A connected settings folder gets a copy
+const SETK="datamosher.midi.sets",BEFORE="Before removing";let mdFold=[],mdKept=-1e9;
+const mdRead=()=>{try{const q=JSON.parse(localStorage.getItem(SETK)||"{}");return q&&typeof q==="object"&&!Array.isArray(q)?q:{}}catch(e){return{}}},mdWrite=q=>{try{localStorage.setItem(SETK,JSON.stringify(q));return true}catch(e){return false}};
+// a run of removals keeps the setup as it was before the first of them
+function mdKeep(){const now=performance.now(),run=now-mdKept<60000;mdKept=now;if(run||!Object.keys(MD.map).length)return;const q=mdRead();q[BEFORE]={map:{...MD.map},fit:{...MD.fit}};mdWrite(q);mdSets();mdSetSay("The setup from before you removed anything is in the list as \""+BEFORE+"\".")}
+function mdSets(n){if(n)mdFold=n;const l=$("mdSetList"),was=l.value,own=Object.keys(mdRead()),all=[...own.filter(x=>x!==BEFORE),...mdFold.filter(x=>!own.includes(x)),...own.filter(x=>x===BEFORE)];l.textContent="";for(const x of all.length?all:[""]){const o=document.createElement("option");o.value=x;o.textContent=x||"No saved setups yet";l.appendChild(o)}if(all.includes(was))l.value=was;$("mdSetLoad").disabled=!all.length}
+let mdBt=0;function mdFlash(t){const b=$("mdSetSave");b.textContent=t;clearTimeout(mdBt);mdBt=setTimeout(()=>{b.textContent="Save";mdSure=""},t==="Replace?"?6000:1800)}
 $("mdSetName").addEventListener("input",()=>{mdSure=""});$("mdSetName").addEventListener("keydown",e=>{if(e.key==="Enter")$("mdSetSave").click()});
-$("mdSetSave").onclick=async()=>{const n=lkName("mdSetName").replace(/\.midi$/i,"");if(!n){mdSetSay("Type a name first.");$("mdSetName").focus();return}if(!Object.keys(MD.map).length){mdSetSay("Nothing is mapped yet.");return}
-  const body=JSON.stringify({app:"datamosher",midi:{map:MD.map,fit:MD.fit}},null,1);if(!lkCan){mdSetSay("Saving pad setups needs Chrome on a computer.");return}
-  if(!LK.dir){if(!await lkPick()){mdSetSay("It needs a settings folder to save into.");return}}else if(!await lkScan(true)){mdSetSay("The settings folder isn't connected. Press Save again and allow it.");return}
-  if([...$("mdSetList").options].some(o=>o.value.toLowerCase()===n.toLowerCase())&&mdSure!==n){mdSure=n;mdSetSay("There's already a setup called "+n+". Press Save again to replace it.");return}
-  mdSure="";try{const w=await(await LK.dir.getFileHandle(n+".midi.json",{create:true})).createWritable();await w.write(body);await w.close();await lkScan();$("mdSetList").value=n;mdSetSay("Saved "+n+" in "+LK.dir.name+".")}catch(e){mdSetSay("Couldn't write to "+LK.dir.name+".")}};
-$("mdSetLoad").onclick=async()=>{const n=$("mdSetList").value;if(!n||!LK.dir)return;try{const f=await(await LK.dir.getFileHandle(n+".midi.json")).getFile();if(f.size>1e5)throw 0;const q=JSON.parse(await f.text()).midi,m={},t={};for(const k in q.map)if(/^[nczp]\d+-\d+$/.test(k)&&typeof q.map[k]==="string"&&/^(photo:\d|[\w-]+)$/.test(q.map[k]))m[k]=q.map[k];for(const k in q.fit||{}){const v=q.fit[k];if(m[k]&&Array.isArray(v)&&v[0]>=0&&v[1]<=1&&v[1]-v[0]>.05)t[k]=[+v[0],+v[1]]}
+$("mdSetSave").onclick=async()=>{let n=lkName("mdSetName").replace(/\.midi$/i,"");
+  if(!Object.keys(MD.map).length){mdFlash("Nothing mapped");mdSetSay("Nothing is mapped yet, so there is nothing to save. Press Map a control first.");return}
+  if(!n){const p=mdPorts()[0];n=(p&&p.name||"My setup").replace(/[^\w .-]+/g," ").trim().slice(0,60)||"My setup";$("mdSetName").value=n}
+  const q=mdRead(),same=[...new Set([...Object.keys(q),...mdFold])].find(x=>x.toLowerCase()===n.toLowerCase());
+  if(same&&mdSure!==n){mdSure=n;mdFlash("Replace?");mdSetSay("There's already a setup called "+same+". Press Replace? to write over it.");return}
+  mdSure="";if(same&&same!==n)delete q[same];q[n]={map:{...MD.map},fit:{...MD.fit}};if(!mdWrite(q)){mdFlash("Not saved");mdSetSay("This browser wouldn't store it. A private window can do that.");return}
+  const c=Object.keys(MD.map).length;mdSets();$("mdSetList").value=n;mdFlash("Saved");mdSetSay("Saved "+n+": "+c+(c===1?" control.":" controls."));
+  if(LK.dir&&LK.ok)try{const w=await(await LK.dir.getFileHandle(n+".midi.json",{create:true})).createWritable();await w.write(JSON.stringify({app:"datamosher",midi:{map:MD.map,fit:MD.fit}},null,1));await w.close();mdSetSay("Saved "+n+": "+c+(c===1?" control":" controls")+", with a copy in "+LK.dir.name+".")}catch(e){}};
+mdSets();
+$("mdSetLoad").onclick=async()=>{const n=$("mdSetList").value;if(!n)return;try{let q=mdRead()[n];if(!q){if(!LK.dir)return;const f=await(await LK.dir.getFileHandle(n+".midi.json")).getFile();if(f.size>1e5)throw 0;q=JSON.parse(await f.text()).midi}const m={},t={};for(const k in q.map)if(/^[nczp]\d+-\d+$/.test(k)&&typeof q.map[k]==="string"&&/^(photo:\d|[\w-]+)$/.test(q.map[k]))m[k]=q.map[k];for(const k in q.fit||{}){const v=q.fit[k];if(m[k]&&Array.isArray(v)&&v[0]>=0&&v[1]<=1&&v[1]-v[0]>.05)t[k]=[+v[0],+v[1]]}
     if(!Object.keys(m).length)throw 0;MD.fitting=null;MD.map=m;MD.fit=t;MD.was={};mdSave();mdList();$("mdSetName").value=n;mdSetSay("Loaded "+n+": "+Object.keys(m).length+" pads and knobs.")}catch(e){mdSetSay("Couldn't read "+n+".")}};
 
 /* ---------- the viewer page ---------- */
