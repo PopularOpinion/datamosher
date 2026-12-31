@@ -36,6 +36,10 @@ body.watch #stage{bottom:52px}:root:fullscreen body.watch #stage{bottom:0}
 h1{font-size:22px;font-weight:800;line-height:1;letter-spacing:-.03em;margin:0 -16px 14px;padding:16px;background:var(--red);color:#101213;display:flex;justify-content:space-between;align-items:center}
 h1 i{width:26px;height:14px;background:var(--yel);transform:rotate(-15deg)}
 h2{font-size:13px;font-weight:700;margin:24px 0 10px;padding-top:12px;border-top:1.5px solid var(--line)}
+/* every section folds from its heading */
+#panel h2.fh{margin:14px 0 0;padding:0}.fold{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:44px;padding:0;border:0;background:none;font:inherit;text-align:left}.fold:hover{color:var(--yel)}
+.fold::after{content:"";flex:none;width:8px;height:8px;margin:0 4px;border:solid currentColor;border-width:0 2px 2px 0;transform:translateY(2px) rotate(-135deg)}.fold[aria-expanded=false]::after{transform:translateY(-2px) rotate(45deg)}
+#panel h2.shut{margin-top:0}.fb{padding-bottom:10px}.fb[hidden]{display:none}#foldAll{position:sticky;top:0;z-index:3;width:100%;background:var(--panel)}
 h3{font-size:13px;font-weight:400;color:var(--mute);margin:12px 0 6px}
 button,select,.btn{font:inherit;color:var(--ink);background:#101213;border:1.5px solid var(--line);border-radius:0;padding:9px 10px;cursor:pointer;min-height:38px;text-align:center}
 button:hover,.btn:hover{border-color:var(--ink)}
@@ -107,6 +111,8 @@ input[type=color]{width:100%;height:32px;padding:0;border:1.5px solid var(--line
 <div id="panel">
   <h1>Datamosher <i></i></h1>
   <button id="fullBtn" style="width:100%;margin-bottom:10px" title="Key: F">Full screen picture</button>
+  <button id="foldAll">Fold all sections</button>
+  <h2>Photos and motion</h2>
   <label id="drop" class="btn" for="file" tabindex="0">Drop photos or videos, or tap to add</label>
   <input id="file" type="file" accept="image/*,video/*,.mov,.mp4,.m4v,.webm" multiple hidden>
   <div class="row" id="folderRow"><button id="folderBtn">Choose folder</button><button id="shuffle" disabled>Shuffle</button><button id="clearPh" disabled>Clear</button></div>
@@ -1683,6 +1689,13 @@ $("forget").onclick=async()=>{forgetting=true;clearTimeout(saveT);try{localStora
 addEventListener("beforeunload",e=>{if(rec)e.preventDefault()});
 let ready=false;setInterval(()=>{if(ready)saveControls()},1000);addEventListener("pagehide",()=>{if(ready)saveControls()});
 
+/* ---------- folding the panel's sections ---------- */
+const FOLD="datamosher.fold",FS=[];let shut={};try{const q=JSON.parse(localStorage.getItem(FOLD)||"{}");if(q&&typeof q==="object")shut=q}catch(e){}
+function foldSet(f,open){f.box.hidden=!open;f.b.setAttribute("aria-expanded",open);f.h.classList.toggle("shut",!open);if(open)delete shut[f.name];else shut[f.name]=1}
+function foldKeep(){$("foldAll").textContent=FS.some(f=>!f.box.hidden)?"Fold all sections":"Open all sections";if(!WATCH)try{localStorage.setItem(FOLD,JSON.stringify(shut))}catch(e){}}
+for(const h of [...$("panel").querySelectorAll(":scope > h2")]){const box=document.createElement("div"),b=document.createElement("button"),name=h.textContent.replace(/^\d+ \/ /,"");box.className="fb";box.id="fold"+FS.length;while(h.nextSibling&&h.nextSibling.nodeName!=="H2")box.append(h.nextSibling);h.after(box);
+  b.type="button";b.className="fold";b.textContent=h.textContent;b.setAttribute("aria-controls",box.id);h.textContent="";h.className="fh";h.append(b);const f={h,b,box,name};FS.push(f);b.onclick=()=>{foldSet(f,box.hidden);foldKeep()};foldSet(f,!shut[name])}
+foldKeep();$("foldAll").onclick=()=>{const open=FS.every(f=>f.box.hidden);for(const f of FS)foldSet(f,open);foldKeep();if(!open)$("panel").scrollTop=0};
 /* ---------- MIDI: press Map, click a control, then hit a pad or turn a knob ---------- */
 const MDK="datamosher.midi",MD={acc:null,map:{},arm:null,on:false,due:new Map(),was:{},heard:"",fit:{},fitting:null};try{const q=JSON.parse(localStorage.getItem("datamosher.midi.fit")||"{}");for(const k in q)if(Array.isArray(q[k])&&q[k][0]>=0&&q[k][1]<=1&&q[k][1]-q[k][0]>.05)MD.fit[k]=[+q[k][0],+q[k][1]]}catch(e){}
 try{const q=JSON.parse(localStorage.getItem(MDK)||"{}");if(q&&typeof q==="object")for(const k in q)if(/^[nczp]\d+-\d+$/.test(k)&&typeof q[k]==="string")MD.map[k]=q[k]}catch(e){}
@@ -1735,7 +1748,7 @@ setInterval(()=>{if(!MD.arm)return;const now=performance.now();if(now-(MD.armT||
 $("mdOn").onclick=async()=>{if(MD.acc&&navigator.requestMIDIAccess)try{const a=await navigator.requestMIDIAccess();MD.acc.onstatechange=null;MD.acc=a;a.onstatechange=mdBind}catch(e){}mdConnect()};$("mdMap").onclick=()=>{const was=MD.on,t=mdMode(!MD.on);if(was){mdBind();if(t)mdSay(t)}};
 function mdTarget(n){if(!n.closest||$("mdBox").contains(n))return null;const ph=n.closest("#picT button");if(ph)return"photo:"+[...$("picT").querySelectorAll("button")].indexOf(ph);let e=n.closest("button,input,select");if(!e){const l=n.closest("label"),w=n.closest(".sl");e=l?l.control||l.querySelector("input,select"):w&&w.querySelector("input[type=range]")}
   if(!e||e.classList.contains("lim"))return null;if(!e.id&&e.dataset.y!==undefined)e.id="yUse"+e.dataset.y;return e.id||null}
-for(const n of ["pointerdown","mousedown","click"])$("panel").addEventListener(n,e=>{if(!MD.on||!e.isTrusted||$("mdBox").contains(e.target))return;e.preventDefault();e.stopPropagation();if(n!=="click")return;const t=mdTarget(e.target),el=t&&mdEl(t);if(!el)return;
+for(const n of ["pointerdown","mousedown","click"])$("panel").addEventListener(n,e=>{if(!MD.on||!e.isTrusted||$("mdBox").contains(e.target)||e.target.closest(".fold,#foldAll"))return;e.preventDefault();e.stopPropagation();if(n!=="click")return;const t=mdTarget(e.target),el=t&&mdEl(t);if(!el)return;
   if(/^(text|color|number|file)$/.test(el.type)||NOPAD.has(t)){mdArm(null);mdSay((mdLabel(t)||"That one")+" only works with the mouse. Pick another.");return}mdFitEnd();
   const now=performance.now(),dbl=MD.arm===t&&now-(MD.armT||0)<450;if(dbl)return;
   if(MD.arm===t){MD.any=true;mdSay(mdLabel(t)+": now hit any pad, even one that's taken.");return}
