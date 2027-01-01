@@ -12,3 +12,8 @@
   from = "/karaoke"
   to = "/?watch=payforbrainmosh&listen=1"
   status = 302
+
+[[redirects]]
+  from = "/room"
+  to = "/?watch=payforbrainmosh&listen=1"
+  status = 302
