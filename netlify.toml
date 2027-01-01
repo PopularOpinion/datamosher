@@ -6,3 +6,9 @@
   from = "/payforbrain"
   to = "/?watch=payforbrainmosh"
   status = 302
+
+# party mode: same pictures, follows the music in the room through the microphone
+[[redirects]]
+  from = "/karaoke"
+  to = "/?watch=payforbrainmosh&listen=1"
+  status = 302
