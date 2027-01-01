@@ -1,2 +1,8 @@
 [build]
   publish = "."
+
+# short address for the show
+[[redirects]]
+  from = "/payforbrain"
+  to = "/?watch=payforbrainmosh"
+  status = 302

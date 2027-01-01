@@ -23,10 +23,10 @@ body.watch #panel,body.watch #take{display:none!important}body.watch{background:
 /* a small frame on somebody's page: everything shrinks so Play is always in view */
 @media (max-height:300px),(max-width:360px){#wBox{gap:8px;padding:12px}#wStart h2{font-size:clamp(16px,min(6vw,12vh),26px)}#wStart p{font-size:11px;line-height:1.3}#wStart button{font-size:14px;padding:8px 22px}#wArtist,#wMore{display:none}}
 /* the viewer's controls sit in their own strip under the picture; in full screen they float over it and fade */
-body.watch #stage{bottom:52px}:root:fullscreen body.watch #stage{bottom:0}
+body.watch #stage{bottom:52px}:root:fullscreen body.watch #stage,body.solo.watch #stage{bottom:0}
 #wBar{position:fixed;left:0;right:0;bottom:0;height:52px;box-sizing:border-box;z-index:10;display:flex;gap:10px;align-items:center;padding:0 10px;background:#101213;transition:opacity .25s}#wBar[hidden]{display:none}#wBar button{flex:none;border-color:transparent}#wBar button:hover{border-color:var(--ink)}
-:root:fullscreen #wBar{left:50%;right:auto;transform:translateX(-50%);bottom:14px;width:calc(100% - 400px);min-width:min(560px,calc(100% - 24px))}
-:root:fullscreen #stage.idle~#wBar:not(.stopped):not(:hover):not(:focus-within){opacity:0;pointer-events:none}
+:root:fullscreen #wBar,body.solo #wBar{left:50%;right:auto;transform:translateX(-50%);bottom:14px;width:calc(100% - 400px);min-width:min(560px,calc(100% - 24px))}
+:root:fullscreen #stage.idle~#wBar:not(.stopped):not(.held),body.solo #stage.idle~#wBar:not(.stopped):not(.held){opacity:0;pointer-events:none}
 #wTime{flex:none;font-variant-numeric:tabular-nums;font-size:13px;color:var(--ink)}
 #wSeek{-webkit-appearance:none;appearance:none;flex:1;min-width:80px;width:auto;height:24px;margin:0;background:none;cursor:pointer}
 #wSeek::-webkit-slider-runnable-track{height:6px;background:linear-gradient(90deg,var(--red) var(--p,0%),#4a4c4d var(--p,0%))}#wSeek::-moz-range-track{height:6px;background:linear-gradient(90deg,var(--red) var(--p,0%),#4a4c4d var(--p,0%))}
@@ -448,7 +448,7 @@ const DEF={type:"bleed",follow:85,hold:22,tail:41,blockP:4,speed:30,chaos:22,gho
   cx:67,cy:58,vsize:37,void:1,slab:18,dragP:10,pull:20,flats:1,clean:1,tilt:50,ink:0,seed:11,card:1,cardP:10,cardS:60,rulers:0,vlines:0,scrN:2,mouth:1,mFrom:"both",mWhen:"voice",mFade:0.75,hat:45,rev:4,mShape:38,mEvery:2,mSize:200,mX:9,mY:4,
   zoom:100,tight:15,overP:75,trace:1,lim:{},tone:"0",camTone:"-1",con:170,bri:-2,grain:38,gBg:0,cRed:"#ff1408",cYel:"#f7c600",y0:"#f7c600",y1:"#7a2233",y2:"#ff2e93",y3:"#8fe3c4",y4:"#b4dc7f",y5:"#ff7a1a",y6:"#6f4326",y7:"#7d9bb5",yi:0,yOn:1,yP:50,yHold:3,cBlk:"#101213",cWht:"#ffecd4",cCard:"#ffeab8",aspect:"16:9",size:"1280"};
 let P=Object.assign({},DEF),mine=null;
-const WATCH=(new URLSearchParams(location.search).get("watch")||"").match(/^[a-z0-9-]{1,60}$/)?new URLSearchParams(location.search).get("watch"):"",WS={on:false,ar:16/9,show:null};if(WATCH)document.body.classList.add("watch");
+const WATCH=(new URLSearchParams(location.search).get("watch")||"").match(/^[a-z0-9-]{1,60}$/)?new URLSearchParams(location.search).get("watch"):"",WS={on:false,ar:16/9,show:null};if(WATCH){document.body.classList.add("watch");if(window.top===window.self)document.body.classList.add("solo")}
 const VKEYS=["follow","hold","tail","chaos","ghost","heal","swirl","push","pang","burst","drip"];
 const V0={follow:0,hold:0,tail:0,chaos:0,ghost:0,heal:0.2,swirl:0,push:0,pang:15,burst:0,drip:0};
 const TYPES={
@@ -1844,20 +1844,26 @@ async function watchStart(){
   let q={};const say2=t=>{$("wPlay").textContent=t};$("wStart").hidden=false;
   try{if(WATCH==="preview"){try{q=JSON.parse(localStorage.getItem(SHK)||"{}")}catch(e){}for(let i=0;i<40&&!A.el;i++)await new Promise(r=>setTimeout(r,250))}else q=await watchLoad()}catch(e){$("wTitle").textContent="This one isn't here";say2("Not found");return}
   document.title=(q.artist?q.artist+", ":"")+(q.title||"Untitled");wFace(q);
-  if(!A.el){say2("No song loaded");return}A.el.loop=false;
+  if(!A.el){say2("No song loaded");return}A.el.loop=true;
   P.mouth=0;if(Math.min(screen.width,screen.height)<600)P.size="960"; // phones; anywhere else it draws at the size it was made at
   $("punch").value=$("punch").value;syncUI();wShape();resize();
   const go=async()=>{if(!audioGraph()){say2("This browser can't play it");return}A.gain.gain.value=1;try{if(A.el.ended)A.el.currentTime=0;await A.el.play()}catch(e){say2("Tap to play");return}
     if(!WS.on&&!WS.mid)$("rand").click();WS.on=WS.mid=true;autoLast=performance.now();$("wStart").hidden=true;$("wBar").hidden=false};
+  // it never ends: the song goes round and each time round is a new version. Nothing has to be pressed again
+  let was=0;const again=()=>{BT.reset();SG.i=null;WS.on=false;$("rand").click();WS.on=WS.mid=true;autoLast=performance.now()};
+  A.el.addEventListener("timeupdate",()=>{const t=A.el.currentTime;if(WS.on&&t<2&&was>A.el.duration-3)again();was=t});
+  // keeps the screen from going to sleep while it plays, where the browser allows that
+  let lock=null;const awake=async()=>{try{if(WS.on&&document.visibilityState==="visible"&&navigator.wakeLock&&!lock){lock=await navigator.wakeLock.request("screen");lock.addEventListener("release",()=>{lock=null})}else if(!WS.on&&lock)await lock.release()}catch(e){}};setInterval(awake,3000);
+  const bar=$("wBar");bar.addEventListener("pointerenter",e=>{if(e.pointerType==="mouse")bar.classList.add("held")});bar.addEventListener("pointerleave",()=>bar.classList.remove("held"));
   const stop=()=>{A.el.pause();WS.on=false};
   $("wPlay").onclick=go;$("wStart").addEventListener("click",e=>{if(e.target!==$("wPlay")&&!$("wPlay").disabled)go()}); // anywhere on the title screen plays it
   // the timeline: drag or click anywhere in the song. The hits pick up from wherever it lands
   const mm=t=>Math.floor(t/60)+":"+String(Math.floor(t%60)).padStart(2,"0"),sk=$("wSeek");let hold=false;
   const line=()=>{const d=A.el.duration||0,t=A.el.currentTime;if(!hold)sk.value=d?t/d*1000:0;sk.style.setProperty("--p",sk.value/10+"%");$("wTime").textContent=mm(hold?sk.value/1000*d:t)+" / "+mm(d);sk.setAttribute("aria-valuetext",$("wTime").textContent);$("wBar").classList.toggle("stopped",!WS.on)};
-  sk.addEventListener("input",()=>{hold=true;line()});sk.addEventListener("change",()=>{const d=A.el.duration;if(d)A.el.currentTime=Math.min(sk.value/1000*d,d-.2);hold=false;BT.reset();SG.i=null;acc=Math.max(acc,1);line();sk.blur()});
+  sk.addEventListener("input",()=>{hold=true;line()});sk.addEventListener("change",()=>{const d=A.el.duration;if(d)A.el.currentTime=Math.min(sk.value/1000*d,d-.2);hold=false;was=0;BT.reset();SG.i=null;acc=Math.max(acc,1);line();sk.blur()});
   setInterval(line,200);
   // back to the top with a fresh version. Pausing is the space bar, or a tap on the picture
-  $("wAgain").onclick=()=>{A.el.currentTime=0;BT.reset();SG.i=null;WS.on=WS.mid=false;go()};
+  $("wAgain").onclick=()=>{was=0;A.el.currentTime=0;BT.reset();SG.i=null;WS.on=WS.mid=false;go()};
   for(const i of ["wAgain","wFull"])$(i).addEventListener("click",()=>$(i).blur()); // so the space bar goes back to pausing
   $("wFull").onclick=()=>{const r=document.documentElement;document.fullscreenElement?document.exitFullscreen():r.requestFullscreen&&r.requestFullscreen().catch(()=>{})};
   // iPhones, and embeds that weren't given leave, can't go full screen: from an embed, open the page by itself instead
@@ -1865,7 +1871,7 @@ async function watchStart(){
   addEventListener("keydown",e=>{if(e.key!==" "||!WS.mid||e.target.tagName==="BUTTON")return;e.preventDefault();WS.on?stop():go()});
   // a click on the picture stops and starts it too; a drag doesn't
   let tap=null;$("view").addEventListener("pointerdown",e=>{tap=[e.clientX,e.clientY,e.timeStamp]});$("view").addEventListener("pointerup",e=>{if(tap&&WS.mid&&Math.hypot(e.clientX-tap[0],e.clientY-tap[1])<8&&e.timeStamp-tap[2]<500)WS.on?stop():go();tap=null});
-  A.el.addEventListener("ended",()=>{WS.on=WS.mid=false;BT.reset();$("wBar").hidden=true;$("wNote").textContent="That version is gone. The next one will be different.";say2("Play again");$("wStart").hidden=false});
+  A.el.addEventListener("ended",()=>{A.el.currentTime=0;again();A.el.play().catch(()=>{})}); // only if a browser ignores the loop
   let rz=0;addEventListener("resize",()=>{clearTimeout(rz);rz=setTimeout(()=>{if(wShape()){resize();keyframe()}},250)});
   $("wPlay").disabled=false;say2("Play");$("wPlay").focus()}
 
