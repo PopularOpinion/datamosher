@@ -1857,7 +1857,7 @@ function roomClock(){return{ok:false,T:.5,next:0,n:0,miss:0,flip:0,cand:null,
   // calls f(beat number) for each beat that has come due
   due(t,f){if(!this.ok)return;while(t>=this.next){const late=t-this.next,c=this.n++;this.next+=this.T;if(late<.3)f(c)}}}}
 const RM={k:LISTEN?roomClock():{ok:false},ctx:null,buf:null,w:0,end:0,busy:false,at:0,loud:0,peak:0,slow:0,still:0};
-async function roomStart(){
+async function roomStart(q){
   const say2=t=>{$("wPlay").textContent=t};$("wArtist").textContent="Follows the music in the room";$("wTitle").textContent="Room audio";$("wNote").textContent="Press Listen and allow the microphone. Nothing is recorded or sent anywhere.";
   $("wAgain").style.display=$("wSeek").style.display="none";$("wBar").style.justifyContent="space-between";P.mouth=0;syncUI();wShape();resize();
   const src="const studySong="+studySong+";onmessage=e=>{let r=null;try{r=studySong(e.data[0],e.data[1])}catch(q){}postMessage([r,e.data[2]])}",job=new Worker(URL.createObjectURL(new Blob([src],{type:"text/javascript"})));
@@ -1881,6 +1881,14 @@ async function roomStart(){
   let lock=null;setInterval(async()=>{try{if(WS.on&&document.visibilityState==="visible"&&navigator.wakeLock&&!lock){lock=await navigator.wakeLock.request("screen");lock.addEventListener("release",()=>{lock=null})}}catch(e){}},3000);
   const bar=$("wBar");bar.addEventListener("pointerenter",e=>{if(e.pointerType==="mouse")bar.classList.add("held")});bar.addEventListener("pointerleave",()=>bar.classList.remove("held"));
   let rz=0;addEventListener("resize",()=>{clearTimeout(rz);rz=setTimeout(()=>{if(wShape()){resize();keyframe()}},250)});
+  // photos from a folder of your own instead. Kept in this tab only, so the regular tool's folder is left alone
+  const pk=document.createElement("button"),pi=document.createElement("input"),ps=document.createElement("p");pk.type="button";pk.textContent="Choose photos";pi.type="file";pi.multiple=pi.hidden=pi.webkitdirectory=true;ps.textContent="Using the Pay For Brain photos.".replace("Pay For Brain",q.title||"show's");
+  ps.setAttribute("role","status");$("wBox").insertBefore(pk,$("wNote"));$("wBox").append(ps,pi);for(const x of [pk,pi])x.addEventListener("click",e=>e.stopPropagation());pk.onclick=()=>pi.click();
+  pi.onchange=async()=>{const l=[...pi.files].filter(f=>isPhoto(f.name)&&!/\/\./.test(f.webkitRelativePath)),d=(pi.files[0]&&pi.files[0].webkitRelativePath||"").split("/")[0]||"that folder";pi.value="";if(!l.length){ps.textContent="No photos in "+d+". Still using the ones from before.";return}
+    pk.disabled=$("wPlay").disabled=true;ps.textContent="Loading photos from "+d+".";const old=items.filter(i=>i.folder),keep=pool;
+    try{setPool(l.map(f=>({name:f.webkitRelativePath||f.name,getFile:async()=>f})),d);small.clear();shownN.clear();recent.length=0;await deal();if(!items.some(i=>i.folder&&!old.includes(i)))throw 0;ps.textContent="Using "+l.length+(l.length===1?" photo":" photos")+" from "+d+"."}
+    catch(e){setPool(keep,"show");await deal().catch(()=>{});ps.textContent="Couldn't open the photos in "+d+"."}
+    pk.disabled=$("wPlay").disabled=false};
   // the room's camera can do the dragging: people moving smear the picture. Its sound stays off, the microphone above is enough
   const cb=$("wCam");cb.style.display="";cb.style.marginLeft="auto";cb.onclick=()=>{cb.blur();if(cam){stopCam();const o=items.find(i=>i.kind==="camera");if(o)dropCamera(o);return}$("camMic").checked=false;$("camBtn").click()};
   const dropCamera=o=>{const b=items.find(i=>i.kind!=="camera"&&i.kind!=="photo")||pic;setMot(b);const k=items.indexOf(o);if(k>-1)items.splice(k,1);if(o.el.remove)o.el.remove()};
@@ -1893,7 +1901,7 @@ function roomTick(now){if(!RM.ctx)return;if(RM.still>8&&RM.k.ok)RM.k.lost();
 async function watchStart(){
   let q={};const say2=t=>{$("wPlay").textContent=t};$("wStart").hidden=false;
   try{if(WATCH==="preview"){try{q=JSON.parse(localStorage.getItem(SHK)||"{}")}catch(e){}for(let i=0;i<40&&!A.el;i++)await new Promise(r=>setTimeout(r,250))}else q=await watchLoad()}catch(e){$("wTitle").textContent="This one isn't here";say2("Not found");return}
-  document.title=(q.artist?q.artist+", ":"")+(q.title||"Untitled");wFace(q);if(LISTEN){roomStart();return}
+  document.title=(q.artist?q.artist+", ":"")+(q.title||"Untitled");wFace(q);if(LISTEN){document.title="Room audio";roomStart(q);return}
   if(!A.el){say2("No song loaded");return}A.el.loop=true;
   P.mouth=0;if(Math.min(screen.width,screen.height)<600)P.size="960"; // phones; anywhere else it draws at the size it was made at
   $("punch").value=$("punch").value;syncUI();wShape();resize();
